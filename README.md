@@ -1,5 +1,17 @@
 # Twiggy Genie
 
+**[Open Genie](https://twiggy-genie-3utr.onrender.com/)** · [Service health](https://twiggy-genie-3utr.onrender.com/health)
+
+| Component | Live URL | How to use it |
+| --- | --- | --- |
+| Genie web app | https://twiggy-genie-3utr.onrender.com/ | Open in a browser to chat and try simulated orders. |
+| Commerce API | `https://twiggy-genie-3utr.onrender.com/api` | Set Postman `baseUrl` to `https://twiggy-genie-3utr.onrender.com` because the collection includes `/api`. |
+| MCP server | `https://twiggy-genie-3utr.onrender.com/mcp` | Use Streamable HTTP in MCP Inspector with a bearer token. |
+
+For an evaluation token, send a JSON POST to `https://twiggy-genie-3utr.onrender.com/api/eval/token` with `{"diet":"veg","allergens":[],"city":"Bengaluru","budget":500}`. Use the returned token for authenticated API and MCP requests. The free service may take about a minute to wake up.
+
+Run `npm run check:deploy -- https://twiggy-genie-3utr.onrender.com` to repeat the live checks without calling OpenAI.
+
 Node 24 and npm workspaces. Express provides authentication, profiles, catalogue search, carts, ordering, MCP and Genie chat backed by PostgreSQL. The React app streams replies and tracks simulated orders.
 
 [Deploy to Render](https://render.com/deploy?repo=https://github.com/kxifdroid/twiggy-genie) · [Deployment guide](#deployment) · [Architecture](ARCHITECTURE.md)
