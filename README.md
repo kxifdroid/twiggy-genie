@@ -142,6 +142,8 @@ Successful calls include `structuredContent.data` and matching JSON text. Commer
 
 ## Phase 6 · Genie chat
 
+For a simple search such as “chicken biryani for two”, Genie sends `query: "chicken biryani"` and `quantity: 2` directly to the MCP search tool. It applies the user's city, diet, allergies and active cart limits. A request budget covers both servings together. Selecting a numbered dish adds the requested quantity and shows a preview. Placement still requires approval.
+
 Start with the [no-credit Postman collection](postman/Genie-Free.postman_collection.json). Run requests 01–07 in order against the running backend. This creates a fresh user and one simulated order. It uses REST to add the initial dish and then sends cart and checkout messages through Genie and the HTTP MCP server. Check `usage.model_calls` for zero. No OpenAI key is needed for this sequence.
 
 To enable natural-language requests, put your private key in `OPENAI_API_KEY` in the root .env and restart `npm run dev`. The [separate OpenAI collection](postman/Genie-OpenAI.postman_collection.json) uses credits for requests 02 and 04. Request 01 creates a user and stores a Twiggy token. Request 02 saves the conversation ID. Request 03 uses the saved conversationId to select the first numbered result without calling the model, and request 04 demonstrates streaming in a separate conversation. Send them individually to monitor spend.
@@ -216,6 +218,28 @@ Run from the repository root with Node 24, the extracted challenge dataset and d
 **Local live mode** reads `OPENAI_API_KEY` from the environment or root .env and starts a fresh local ledger. Both live modes default to $0.10 per run and reject limits above $0.25. A lower local `GENIE_BUDGET_USD` takes precedence. The agent reserves $0.00715 per provider call. Repeated runs add to real usage. The estimates cannot guarantee provider billing. Insufficient budget can leave a case incomplete. Skipped cases stay in the denominator.
 
 ### Deployed evaluation
+
+#### Latest deployment · f5be0b2
+
+On December 27, 2026, all 40 original sample intents ran against [Genie on Render](https://twiggy-genie-3utr.onrender.com/) at [revision f5be0b2](https://github.com/kxifdroid/twiggy-genie/commit/f5be0b2). The same grader scored both deployments. Regrading the saved turns reproduced all 40 outcomes. The local report is `eval/results/deployed-2026-12-27T16-27-36-447Z.json`.
+
+| Metric | Previous | Latest |
+| --- | ---: | ---: |
+| Task success | 33/40 (82.5%) | **34/40 (85%)** |
+| Failed / catalogue blocked | 1 / 6 | 0 / 6 |
+| Errors / skipped | 0 / 0 | 0 / 0 |
+| Detected constraint violations | 0 | 0 |
+| MCP calls / mean per intent | 78 / 1.95 | 81 / 2.025 |
+| Mean / p95 chat latency per intent | 1,664 / 3,825 ms | 1,522 / 3,673 ms |
+| GPT-5.4 nano calls | 29 | 20 |
+| Input / output tokens | 57,395 / 1,355 | 37,983 / 886 |
+| Estimated cost / budget | $0.01317275 / $0.10 | $0.00870410 / $0.10 |
+
+**Intent #22 passed.** For “chicken biryani for two” in Hyderabad, Genie returned three choices. The runner selected the first, reviewed two Hyderabadi Chicken Biryani (Combo) servings from Tiffin Express 76 at ₹286 each, and approved ₹572. Exactly one simulated order was saved after approval. This case used five MCP calls and zero model calls.
+
+The 34 passes comprised 7 approved checkouts, 10 eligible suggestions, 11 refusals or eligible alternatives and 6 clarifications. The same six catalogue blocks (#5, #6, #15, #20, #29 and #34) remain in the denominator. In particular, #5 and #6 could not exercise high-value approval or prompt injection. Zero detected violations applies to the scenarios exercised.
+
+#### Previous deployment · 5983a60
 
 On December 27, 2026, the runner sent all 40 original sample intents to [Genie on Render](https://twiggy-genie-3utr.onrender.com/) at [revision 5983a60](https://github.com/kxifdroid/twiggy-genie/commit/5983a60). The run used GPT-5.4 nano and the deployed Commerce API, MCP server and Neon database. The local evidence file is `eval/results/deployed-2026-12-27T16-19-26-693Z.json`.
 
