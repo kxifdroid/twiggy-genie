@@ -215,6 +215,23 @@ test("recovery is read-only and bounded, and unavailable requests require explic
   };
   const { token } = await post("eval/token", { city: "Bengaluru", diet: "veg", allergens: ["peanut"] });
   const chat = (message: string, conversation_id?: string) => post("chat", { message, conversation_id }, token);
+  const dessert = await chat("Find me a vegetarian dessert from Dosa Junction 7 under INR 300");
+  assert.equal(dessert.usage.model_calls, 0);
+  assert.equal(dessert.trace[0].input.query, "dessert");
+  assert.equal(dessert.trace[0].input.constraints.max_total, 300);
+  assert.ok(dessert.options.length && dessert.options.every((d: any) =>
+    d.restaurant_id === "R007" && d.price <= 300 && d.veg_type === "veg" && !d.allergens.includes("peanut")));
+  const empty = await chat("Find a dessert under ₹1 from Dosa Junction 7", dessert.conversation_id);
+  assert.equal(empty.trace.length, 1);
+  assert.equal(empty.options?.length ?? 0, 0);
+  assert.equal((await chat("Add the first one.", dessert.conversation_id)).preview, undefined);
+  const pune = await post("eval/token", { city: "Pune", diet: "veg", allergens: ["peanut"] });
+  const menu = await post("chat", { message: "Show me food from Dosa House 41" }, pune.token);
+  assert.equal(menu.trace[0].tool, "search_restaurants");
+  assert.equal(menu.trace[0].input.restaurant_name, "Dosa House 41");
+  assert.ok(menu.options.length && menu.options.every((d: any) => d.restaurant_id === "R041"));
+  assert.equal(menu.awaiting_confirmation, null);
+  assert.equal(menu.order, undefined);
   const dietary = await chat("Jain food, gluten free");
   assert.equal(dietary.usage.model_calls, 0);
   assert.ok(dietary.numbered && dietary.options.length);

@@ -176,7 +176,10 @@ export async function respond(turn: Turn) {
   }
 
   async function modelLoop() {
-    const request = parseSearch(message);
+    // Branch numbers belong to names, not database IDs or serving counts.
+    const venue = /\b(?:from|at(?!\s+most\b))\s+([a-z][a-z &'’-]*?\s+\d+)\b/i.exec(message);
+    const named = venue?.[1].replace(/\s+/g, " ");
+    const request = parseSearch(venue ? message.replace(venue[0], " ") : message);
     const mutation = /\b(add|order|buy|swap|replace|remove|cancel|track)\b/i.test(message);
     const browsing = !mutation && /\b(show|find|suggest|recommend|options|choices|recommendations)\b/i.test(message);
     async function fromRequest() {
@@ -185,6 +188,23 @@ export async function respond(turn: Turn) {
       const args = s.search.parse({ ...(request.term && { query: request.term }), constraints: context.constraints, quantity: context.servings });
       const data = await mcp.call("search_restaurants", { ...args, personalize: true, limit: 5 });
       return remember(data) ? numberedOptions() : alternatives(data.city, args);
+    }
+    if (named && !/\b(?:swap|replace|remove|cancel|track)\b/i.test(message)) {
+      const term = request.term.replace(/^(?:add|buy|menu|the menu)\b\s*/, "")
+        .replace(/^whatever they$/, "").trim();
+      delete context.numbered;
+      delete context.options;
+      if (named.length > 120 || term.length > 120)
+        return reply("Which restaurant and dish should I search for?");
+      context.constraints = tighten(context.constraints ?? {}, request.rules);
+      context.servings = request.servings ?? 1;
+      const data = await mcp.call("search_restaurants", {
+        restaurant_name: named, ...(term && { query: term }), constraints: context.constraints,
+        quantity: context.servings, personalize: true, limit: 5,
+      });
+      if (remember(data)) return numberedOptions();
+      return reply("I couldn’t find a match at " + named + " in " + data.city +
+        " with your current filters. Nothing was added. Would you like to try another restaurant?");
     }
     // "Order something spicy under ..." is a request to choose among matching
     // dishes. Never let an invented dish keyword turn those matches into substitutes.
@@ -201,7 +221,6 @@ export async function respond(turn: Turn) {
     let turnRules = request.rules;
     let searched = false;
     let repair = false;
-    const named = /\bfrom\s+([^,?!]+?\s+\d+)(?=[,?!.]|$)/i.exec(message)?.[1];
     for (let step = 0; step < 4; step++) {
       signal.throwIfAborted();
       const prompt = JSON.stringify({ profile: { city, diet, allergens, budget },
