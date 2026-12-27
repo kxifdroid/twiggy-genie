@@ -206,6 +206,11 @@ export async function respond(turn: Turn) {
       return reply("I couldn’t find a match at " + named + " in " + data.city +
         " with your current filters. Nothing was added. Would you like to try another restaurant?");
     }
+    // A dish and serving count already supply the search inputs. Keep quantity
+    // separate from dish keywords and never infer an extra restaurant filter.
+    const countedDish = request.servings && !named && /^[a-z][a-z -]{0,119}$/i.test(request.term)
+      && !/\b(?:without|avoid|no|except|allergic|exclude|free|not|instead|or|and|from|at)\b/i.test(request.term);
+    if (countedDish && !mutation) return fromRequest();
     // "Order something spicy under ..." is a request to choose among matching
     // dishes. Never let an invented dish keyword turn those matches into substitutes.
     if ((!mutation || /^(?:please )?order\b/i.test(message)) && (!request.term || request.term === "light") &&
@@ -238,8 +243,7 @@ export async function respond(turn: Turn) {
         if (searched && context.options?.length) return numberedOptions();
         // A plain dish plus a serving count can be reconstructed from the user's
         // words without trusting malformed model arguments or making a paid retry.
-        if (!repair && decision.issue.tool === "search_restaurants" && request.servings && !named &&
-            /^[a-z][a-z -]{0,119}$/i.test(request.term) && !/\b(?:without|avoid|no|except|allergic|exclude|free)\b/i.test(request.term))
+        if (!repair && decision.issue.tool === "search_restaurants" && countedDish)
           return fromRequest();
         if (repair || step === 3 || (decision.issue.tool && !["search_restaurants", "get_menu"].includes(decision.issue.tool))) {
           return reply("I couldn’t validate that request. Nothing was changed. Which dish should I search for?");

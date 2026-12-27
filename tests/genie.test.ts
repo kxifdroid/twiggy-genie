@@ -250,7 +250,7 @@ test("recovery is read-only and bounded, and unavailable requests require explic
   assert.equal(spicy.alternativeNotice, undefined);
   assert.equal(spicy.trace[0].input.query, undefined);
   assert.equal(spicy.trace[0].input.constraints.max_eta_minutes, 30);
-  const two = await chat("chicken biryani for two");
+  const two = await chat("Order chicken biryani for two");
   assert.equal(two.usage.model_calls, 1);
   assert.equal(two.trace[0].input.query, "chicken biryani");
   assert.equal(two.trace[0].input.quantity, 2);
@@ -269,6 +269,54 @@ test("recovery is read-only and bounded, and unavailable requests require explic
   assert.equal(picked.preview.constraints.max_total, 200);
   assert.equal(picked.awaiting_confirmation, "checkout");
   assert.equal(actions.length, 6);
+});
+
+test("counted dishes use the requested city, preserve limits and preview the selected quantity", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async t => {
+  const db = createDatabase(process.env.TEST_DATABASE_URL!);
+  const server = createApp(db, undefined, { apiKey: "test-only", providerFetch: async () => {
+    throw Error("Plain counted dish searches must not depend on model arguments");
+  } }).listen(0, "127.0.0.1");
+  t.after(async () => { server.close(); await db.$disconnect(); });
+  await once(server, "listening");
+  const addr = server.address();
+  assert.ok(addr && typeof addr !== "string");
+  const base = "http://127.0.0.1:" + addr.port + "/api/";
+  async function post(path: string, body: object, token?: string) {
+    const response = await fetch(base + path, {
+      method: "POST", body: JSON.stringify(body),
+      headers: { "Content-Type": "application/json", ...(token && { Authorization: "Bearer " + token }) },
+    });
+    assert.ok(response.ok);
+    return response.json();
+  }
+  const profile = { diet: "nonveg", city: "Hyderabad", allergens: [] };
+  const { token } = await post("eval/token", profile);
+  const message = "chicken biryani for two";
+  const result = await post("chat", { message }, token);
+  assert.equal(result.usage.model_calls, 0);
+  assert.equal(result.trace[0].input.query, "chicken biryani");
+  assert.equal(result.trace[0].input.quantity, 2);
+  assert.ok(result.numbered && result.options.length && !result.alternativeNotice);
+  for (const dish of result.options) assert.match(dish.name, /chicken biryani/i);
+  const selected = await post("chat", { message: "Add the first one.", conversation_id: result.conversation_id }, token);
+  assert.equal(selected.preview.items[0].dish_id, result.options[0].dish_id);
+  assert.equal(selected.preview.items[0].quantity, 2);
+  assert.equal(selected.preview.total, 2 * result.options[0].price);
+  assert.equal(selected.awaiting_confirmation, "checkout");
+  assert.equal(selected.order, undefined);
+  for (const diet of ["veg", "nonveg"]) {
+    const guest = await post("eval/token", { ...profile, diet, allergens: ["peanut"] });
+    const restricted = await post("chat", { message: diet === "veg" ? message : message + " under ₹300" }, guest.token);
+    assert.ok(!restricted.numbered || restricted.alternativeNotice);
+    for (const option of restricted.options ?? []) {
+      assert.ok(!option.allergens.includes("peanut"));
+      if (diet === "veg") assert.equal(option.veg_type, "veg");
+      else assert.ok(option.price * 2 <= 300);
+    }
+    assert.ok(!restricted.preview && !restricted.order);
+  }
 });
 
 // Exercise the real agent, MCP and database with deliberately imperfect tool arguments.
