@@ -1,0 +1,40 @@
+{
+  "name": "twiggy",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "tsx apps/server/src/index.ts",
+    "check:deploy": "node scripts/check-deploy.mjs",
+    "dev": "npm run dev -w @twiggy/server",
+    "dev:web": "npm run dev -w @twiggy/web",
+    "db:generate": "prisma generate",
+    "db:validate": "prisma validate",
+    "db:migrate": "prisma migrate deploy",
+    "db:seed": "prisma db seed",
+    "db:setup": "npm run db:generate && npm run db:migrate && npm run db:seed",
+    "db:studio": "prisma studio",
+    "typecheck": "tsc --noEmit && npm run typecheck -w @twiggy/web",
+    "test": "tsx --test tests/*.test.ts",
+    "eval": "tsx eval/run.ts",
+    "build": "npm run db:generate && npm run typecheck && npm run build -w @twiggy/web"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "^7.5.0",
+    "@prisma/client": "^7.5.0",
+    "dotenv": "^17.2.3",
+    "zod": "^4.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "embedded-postgres": "^19.0.0-beta.20",
+    "prisma": "^7.5.0",
+    "tsx": "^4",
+    "typescript": "^5.9.3"
+  }
+}
