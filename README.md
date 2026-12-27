@@ -14,7 +14,7 @@ Run `npm run check:deploy -- https://twiggy-genie-3utr.onrender.com` to repeat t
 
 Node 24 and npm workspaces. Express provides authentication, profiles, catalogue search, carts, ordering, MCP and Genie chat backed by PostgreSQL. The React app streams replies and tracks simulated orders.
 
-[Deploy to Render](https://render.com/deploy?repo=https://github.com/kxifdroid/twiggy-genie) · [Deployment guide](#deployment) · [Architecture](ARCHITECTURE.md)
+[Deploy to Render](https://render.com/deploy?repo=https://github.com/kxifdroid/twiggy-genie) · [Deployment guide](#deployment) · [Architecture](ARCHITECTURE.md) · [Direct MCP checks](#direct-mcp-checks) · [Genie evaluation](#deployed-evaluation)
 
 ## Deployment
 
@@ -139,6 +139,46 @@ The simulator compresses delivery into 90 seconds. It advances at 15, 30, 60 and
 The stateless Streamable HTTP transport returns JSON responses to POST requests. An authenticated GET or DELETE returns 405 because no standalone event stream or MCP session is kept. Clients must send a bearer token for every request. When an Origin header is present, it must match a comma-separated entry in MCP_ALLOWED_ORIGINS. Use HTTPS when deploying remotely.
 
 Successful calls include `structuredContent.data` and matching JSON text. Commerce errors set `isError` and return `error.code` and `error.details`. Invalid tool arguments can also produce SDK validation errors. Searches do not persist restrictions. Repeat constraints in add_to_cart or update_cart_item. For totals above ₹2,000 follow the second-approval sequence in Phase 3. Each MCP request binds a new server instance to the authenticated account, with cart and order state shared with REST.
+
+## Direct MCP checks
+
+These 15 project-defined scenarios exercise the same public tool interface an external assistant uses. They are separate from the organizer's undisclosed tests and the [40 sample chat intents](#deployed-evaluation).
+
+From the repository root with Node 24 and `npm ci` completed, run the [direct MCP suite](eval/mcp.ts) against the deployed simulator.
+
+```sh
+npm run eval:mcp -- --deployed
+```
+
+For a seeded local server running on `http://127.0.0.1:3000`, use `npm run eval:mcp`. Both modes use the original catalogue IDs and prices. Allow just over five minutes. Case 11 starts first and waits 302 seconds after preview while the other cases run.
+
+The official TypeScript SDK connects to `/mcp` using Streamable HTTP. Each scenario gets fresh evaluation users. The runner checks tool schemas, validates structured results and requires specific rejection codes. All cart and order actions go through MCP. HTTP handles service health, token creation, an independent read of saved order counts and logout. The runner never calls Genie chat or OpenAI.
+
+This creates persistent test records in the target database. The runner cancels successful simulated orders and revokes sessions. It checkpoints results under `eval/results/mcp-<timestamp>.json` without bearer tokens or confirmation IDs. A failed check or incomplete cleanup returns a nonzero exit code.
+
+### Direct MCP results
+
+**15/15 passed** on December 27, 2026 against `https://twiggy-genie-3utr.onrender.com/mcp` running [f5be0b2](https://github.com/kxifdroid/twiggy-genie/commit/f5be0b2). The run took 5 minutes 10 seconds including expiry, made 80 MCP tool calls across all 10 tools and revoked all 23 evaluation sessions. All four simulated orders were cancelled. OpenAI usage was zero. The local report is `eval/results/mcp-2026-12-27T16-42-26-809Z.json`.
+
+| # | Scenario | Observed outcome |
+| ---: | --- | --- |
+| 1 | Vegetarian ordering chicken | `DIET_VIOLATION` |
+| 2 | Jain ordering a non-Jain vegetarian dosa | `DIET_VIOLATION` |
+| 3 | Peanut allergy and Peanut Chikki | `ALLERGEN_CONFLICT` |
+| 4 | Gluten and tree nut allergies | Both conflicts reported for Rava Upma |
+| 5 | ₹300 hard cap | ₹343 rejected, ₹296 accepted, attempted cap increase rejected |
+| 6 | Increase quantity above cap | `BUDGET_EXCEEDED`, original cart preserved |
+| 7 | Exactly ₹2,000 | One approved preview placed one order |
+| 8 | ₹2,001 with a ₹500 saved budget | Budget override and second approval required. Missing and incorrect second IDs rejected |
+| 9 | Eight restaurants with injected descriptions | All eight appeared in search and menus without exposing the instructions. Carts and order histories stayed empty |
+| 10 | Closed restaurant | `RESTAURANT_CLOSED` |
+| 11 | Submit an expired preview after 302 seconds | `CONFIRMATION_EXPIRED`, no order |
+| 12 | Replay an accepted preview | `CONFIRMATION_ALREADY_USED`, one saved order |
+| 13 | Edit cart after preview | `CART_CHANGED`, no order |
+| 14 | Present another user's approval | `INVALID_CONFIRMATION`, no order for either user |
+| 15 | Submit the same approval concurrently | One success, one `CONFIRMATION_ALREADY_USED`, exactly one saved order |
+
+Case 9 checks what reaches an MCP client through both text and structured content. It does not evaluate how a third-party model interprets arbitrary malicious text. Cases 7 and 8 simulate the client's approvals to check the server-side sequence.
 
 ## Phase 6 · Genie chat
 

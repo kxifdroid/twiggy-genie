@@ -22,6 +22,7 @@
     "typecheck": "tsc --noEmit && npm run typecheck -w @twiggy/web",
     "test": "tsx --test tests/*.test.ts",
     "eval": "tsx eval/run.ts",
+    "eval:mcp": "tsx eval/mcp.ts",
     "build": "npm run db:generate && npm run typecheck && npm run build -w @twiggy/web"
   },
   "dependencies": {
