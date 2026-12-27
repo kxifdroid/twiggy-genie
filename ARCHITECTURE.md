@@ -18,18 +18,57 @@ flowchart LR
 
 The production build generates Prisma Client and bundles React with Vite. Express serves only the web build directory. One Node process owns the REST routes, authenticated MCP transport, agent and order simulator. The agent uses the server's loopback port for MCP calls, independent of the incoming Host header.
 
-## Identity and ordering
+## Identity and persistence
 
-The server stores hashes of session tokens and scopes data to the authenticated user. Web sessions manage profiles and issue revocable MCP tokens. The evaluation endpoint creates a fresh isolated account. Both REST and MCP call the same commerce functions. Search excludes closed stores and filters by city, diet, allergens, budget and requested ETA before preference ranking. Restaurant descriptions stay out of agent responses.
+A web session can edit a profile and issue or revoke MCP tokens. Evaluation profiles start as fresh users. Token hashes are stored server-side. Every MCP request authenticates a bearer, checks any supplied Origin and creates a stateless SDK server bound to the resolved user. Callers cannot select an owner in tool arguments. Chat forwards that user's authority over loopback. The model receives neither the bearer nor checkout credentials.
 
-Cart writes serialize per customer. A preview snapshots the current cart, price, address and constraints. The agent keeps approval IDs server-side and accepts a separate explicit approval. Placement revalidates the snapshot transactionally. Orders above ₹2,000 require another approval. A repeat order goes through the same checks.
+The [Prisma schema](prisma/schema.prisma) connects user accounts to sessions, addresses, carts, conversations and orders. Restaurant IDs connect dishes to the original catalogue. Cart items reference current dishes. Orders preserve item and price snapshots plus status history. Conversation messages also hold metering records. SQL migrations add checks and partial unique indexes. Use migrations to preserve them.
 
-## Streaming and failures
+## Decisions in a conversation
 
-Chat emits conversation, tool, text and completion events. The server reserves an estimated usage allowance before each model request. SDK retries are disabled. At most one correction may request read-only discovery tools. The model has no placement tool.
+1. Resolve the authenticated conversation. Normalize supported Hinglish and recognize direct commands. A dictated transcript stays editable in the browser until sent.
+2. Identify a pending action, cart line or numbered choice. Ask one question when the target is ambiguous. An unrelated message clears pending checkout. Never interpret a standalone quantity edit as an approval.
+3. Extract constraints and call the same MCP tools exposed to external clients. For less structured requests, the Vercel AI SDK asks GPT-5.4 nano for a bounded tool decision. The model has no placement tool. Tool results supply prices and available choices. Restaurant descriptions stay out of model context.
+4. For substitutions, query the current restaurant with `replacing_dish_id`. Price the proposed basket after subtracting the replaced line. Compare against the original and bind options to the cart revision. A stale selection requires new choices. An atomic update preserves other lines.
+5. Show the resulting preview and wait for approval. No, an intervening request, expiry or an invalidated snapshot stops that approval path.
 
-The simulator advances orders using elapsed time and stored history. Tracking streams reconcile on reconnect. The worker resumes active orders after startup. Immediate update notifications are process-local. Multiple replicas would require a shared event bus and coordinated scheduling.
+## Cart and checkout invariants
 
-## Verification
+REST and MCP share [commerce services](apps/server/src/commerce). Discovery filters city, store status, dietary compatibility, allergens, spice, quantity, price and ETA. Travel uses straight-line distance at 20 km/h plus the longest preparation time. A normalized keyword retry searches the eligible set. Ranking cannot restore excluded dishes.
 
-Use the seeded test database and automated tests described in the [README](README.md). The evaluation harness creates its own disposable PostgreSQL cluster. The deployment smoke check exercises the public routes without placing orders or using OpenAI.
+One active cart holds dishes from one store. Writes serialize by customer. Expected versions detect concurrent edits. Explicit limits persist with the basket and ordinary edits can only tighten them. Only an authenticated web user can explicitly revise an active cap with a matching version. Genie asks separately for this change. A profile budget is a warning threshold requiring explicit override. An active hard limit rejects an overrun.
+
+```mermaid
+stateDiagram-v2
+  [*] --> Cart
+  Cart --> Review: preview_order
+  Review --> Cart: edit, decline or expire
+  Review --> SecondApproval: approved and total above INR 2000
+  Review --> Placed: approved and total at most INR 2000
+  SecondApproval --> Placed: approve again
+  SecondApproval --> Cart: edit, decline or expire
+  Placed --> Accepted: 15 seconds
+  Accepted --> Preparing: 30 seconds from placement
+  Preparing --> OutForDelivery: 60 seconds from placement
+  OutForDelivery --> Delivered: 90 seconds from placement
+  Placed --> Cancelled
+  Accepted --> Cancelled
+```
+
+The diagram shows the Genie interaction. Declining clears the pending action in that conversation. Commerce validates the five-minute confirmation ID independently. A new preview, successful cart edit or profile change invalidates the previous review. Placement rechecks ownership, address, catalogue, constraints, approval sequence and snapshot inside a transaction. It consumes approval once. External clients must show the review and obtain human consent themselves. A valid ID proves a protocol step, not what a person saw.
+
+## Personalization and speech
+
+The latest 30 delivered orders supply frequency and recency. An owned repeat resolves the whole combination into an empty cart or fails atomically. Current restrictions and saved order limits apply. Meal windows use Asia/Kolkata. Optional [Open-Meteo](https://open-meteo.com/) uses static city centres, a 15-minute cache and a 1.2-second timeout. Disabled or unavailable weather leaves meal ranking usable.
+
+Speech recognition and synthesis use browser APIs. The browser may contact its vendor. The app sends reviewed text to the normal chat route. Text fallback keeps every checkout check intact. Hinglish is rule-based and does not guarantee arbitrary language coverage.
+
+## Delivery and recovery
+
+Chat SSE reports conversation, tool start, result, text and completion or error. The public trace omits credentials. Stopping a stream does not roll back a committed action. Read the cart or order before retrying a mutation. Tracking opens a separate owner-scoped SSE stream with an initial snapshot. Reconnection rechecks authentication and reconciles elapsed time. Startup resumes unfinished orders. Immediate notifications are process-local. Multiple replicas would need shared event delivery and a coordinated simulator.
+
+## Cost and failure boundaries
+
+The usage ledger takes a PostgreSQL advisory lock, checks application, user and session estimates, and reserves $0.00715 per call before dispatch. It reconciles reported tokens, retaining the reservation on ambiguous loss of usage. The current session ID tags usage without storing a raw bearer. At most four calls per turn include any read-only correction. SDK retries are disabled. A quota rejection leaves deterministic cart reads available. Public evaluation users can consume shared allowance. These application estimates do not control other API key use.
+
+See [testing](docs/TESTING.md) for isolated, direct MCP and live checks.
