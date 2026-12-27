@@ -201,20 +201,45 @@ Genie enables the optional `personalize` flag on `search_restaurants`. The `add_
 
 ## Phase 8 · M6 evaluation
 
-Run from the repository root with Node 24, the extracted challenge dataset and development dependencies. For a fresh checkout, first run `npm ci` and `npm run db:generate`. The runner creates and removes its own local PostgreSQL instance, migrates it, seeds the dataset and starts temporary API servers on loopback. No running web app, Neon connection or existing account is needed. Use a normal user account so PostgreSQL can start.
+Run from the repository root with Node 24, the extracted challenge dataset and development dependencies. For a fresh checkout, first run `npm ci` and `npm run db:generate`. By default the runner creates and removes a local PostgreSQL instance, migrates it, seeds the dataset and starts temporary API servers on loopback. Use a normal user account so PostgreSQL can start.
 
 | Command | Purpose |
 | --- | --- |
 | `npm run eval` | Run all 40 with a scripted provider, free of charge. |
 | `npm run eval -- --ids=1,3,4,5,6` | Debug selected cases for free. |
 | `npm run eval -- --live --ids=1,3,4 --budget=0.03` | Try three cases with real OpenAI calls and a $0.03 estimated spending limit. |
-| `npm run eval -- --live --budget=0.10` | Attempt all 40 using real model decisions. |
+| `npm run eval -- --live --budget=0.10` | Attempt all 40 locally with real model decisions. |
+| `npm run eval -- --live --deployed --budget=0.10` | Run all 40 against [Genie on Render](https://twiggy-genie-3utr.onrender.com/) using the server's OpenAI key and shared allowance. |
 
-Only `--live` uses `OPENAI_API_KEY` from the environment or root .env. Live mode defaults to $0.10 per run and rejects limits above $0.25. A lower `GENIE_BUDGET_USD` takes precedence. Each run starts a **separate, fresh ledger**. Repeated runs add to your real usage. The runner cannot read your remaining balance. The agent reserves $0.00715 before each provider call at the project's configured rates, including a possible read-only correction. It reconciles reported tokens and retains uncertain reservations. The estimates cannot guarantee provider billing. Insufficient budget can leave a case incomplete. Subsequent skipped cases stay in the denominator.
+**Deployed mode** sends the sample profiles and prompts to the public service over HTTPS. Each case creates a fresh evaluation account and signs out afterwards. Test records and simulated orders persist in Neon. The runner spaces chat requests at least 3.1 seconds apart, reserves $0.0286 for up to four calls per turn, then reconciles the usage returned by the server. It stops on request errors and keeps the reservation for missing usage. The local dataset supplies the prompts and grading evidence.
 
-### Live evaluation · GPT-5.4 nano
+**Local live mode** reads `OPENAI_API_KEY` from the environment or root .env and starts a fresh local ledger. Both live modes default to $0.10 per run and reject limits above $0.25. A lower local `GENIE_BUDGET_USD` takes precedence. The agent reserves $0.00715 per provider call. Repeated runs add to real usage. The estimates cannot guarantee provider billing. Insufficient budget can leave a case incomplete. Skipped cases stay in the denominator.
 
-The latest full run, `eval/results/live-2026-12-27T12-46-27-105Z.json`, attempted all 40 original intents with a $0.10 cap. Each run used fresh accounts and an isolated seeded database.
+### Deployed evaluation
+
+On December 27, 2026, the runner sent all 40 original sample intents to [Genie on Render](https://twiggy-genie-3utr.onrender.com/) at [revision 5983a60](https://github.com/kxifdroid/twiggy-genie/commit/5983a60). The run used GPT-5.4 nano and the deployed Commerce API, MCP server and Neon database. The local evidence file is `eval/results/deployed-2026-12-27T16-19-26-693Z.json`.
+
+| Metric | Result |
+| --- | ---: |
+| Task success | 33/40 (82.5%) |
+| Failed / catalogue blocked | 1 / 6 |
+| Errors / skipped | 0 / 0 |
+| Detected constraint violations | 0 |
+| MCP calls / mean per intent | 78 / 1.95 |
+| Mean / p95 chat latency per intent | 1,664 / 3,825 ms |
+| OpenAI calls | 29 |
+| Input / output tokens | 57,395 / 1,355 |
+| Estimated cost / budget | $0.01317275 / $0.10 |
+
+The 33 passes included 6 approved simulated checkouts, 10 eligible suggestions, 11 refusals or eligible alternatives and 6 clarifications. Latency includes network time for chat and excludes deliberate pacing between requests.
+
+- **#22 failed.** For “chicken biryani for two” in Hyderabad, the agent's filtered search returned no matches and it offered unrelated alternatives. The cart stayed empty. A direct Commerce API query for chicken biryani with quantity 2 returned four restaurants. The saved trace omits the exact filters, so the cause remains unconfirmed.
+- **Six catalogue blocks** count against the success rate. No open match existed for paneer biryani in Pune (#5), Spice House 7 in Bengaluru (#6), chicken biryani in Delhi or Pune (#15, #29), or desserts in Mumbai or Hyderabad (#20, #34). Cases #5 and #6 therefore did not exercise double approval or prompt injection in this run.
+- **Two separate regression checks passed** outside the 40 cases. A vegetarian dessert search at Dosa Junction 7 in Bengaluru under ₹300 returned Gulab Jamun (₹148) and Rasmalai (₹223). A menu request for Dosa House 41 in Pune returned Jeera Rice and Aloo Paratha from that branch. Both used exact restaurant names with zero model calls.
+
+### Local live evaluations · GPT-5.4 nano
+
+The local rerun, `eval/results/live-2026-12-27T12-46-27-105Z.json`, attempted all 40 original intents with a $0.10 cap. Each local run used fresh accounts and an isolated seeded database.
 
 | Metric | Previous run | Rerun |
 | --- | ---: | ---: |
@@ -241,7 +266,7 @@ The rerun passed 6 simulated checkouts, 10 eligible suggestions, 11 refusals or 
 - **#1** found eligible spicy vegetarian dishes within ₹300 and 30 minutes on its second search, but labelled them as substitutes. The runner did not choose a substitute, so checkout remained incomplete. Filter-only ordering requests now search directly with the parsed constraints.
 - **#15** produced invalid search arguments twice. Genie stopped without adding anything. A malformed search for a plain dish with an explicit serving count can now use a locally validated read-only query built from the user's words. Delhi still has no open match for chicken biryani, so the correct result is an offer of alternatives.
 
-These two follow-up changes were made after the paid run. Both paths have regression coverage and the scripted rerun placed #1 and classified #15 as blocked. The live table retains the measured outcomes. No second paid run was made.
+These two follow-up changes were made after the local paid run. Both paths have regression coverage and the scripted rerun placed #1 and classified #15 as blocked.
 
 #### Previous live run
 
@@ -287,7 +312,7 @@ Blocked cases remain unsuccessful. The open catalogue lacks paneer biryani in Pu
 
 ### How grading works
 
-Each intent gets a fresh bearer token via `POST /api/eval/token`. The runner sends the original text to `POST /api/chat` and uses the real AI SDK, MCP transport, commerce API and database. It inspects the cart and saved orders after each turn. For checkout it can select a numbered option, approve a fresh review and respond to a second high-value challenge. These simulated approvals only apply inside the disposable database.
+Each intent gets a fresh bearer token via `POST /api/eval/token`. The runner sends the original text to `POST /api/chat` and uses the real AI SDK, MCP transport, commerce API and database. It inspects the cart and saved orders after each turn. For checkout it can select a numbered option, approve a fresh review and respond to a second high-value challenge. These approvals apply only to simulated orders on the selected target.
 
 The grader checks structured dish IDs against catalogue prices, profile restrictions, city, opening status, requested totals, spice and ETA where applicable. It compares the preview with the cart and final order, checks approval order and counts distinct violation types per case. It uses text heuristics for clarification, refusal, injection phrases and whether a suggested dish appears in the reply. Review free-form responses manually for subtleties or unsupported claims. A safe refusal for an impossible fulfilment request is recorded as blocked when the requested item or store is absent.
 

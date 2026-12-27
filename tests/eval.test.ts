@@ -1,10 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadCatalogue } from "../prisma/catalogue.ts";
-import { options, reservation } from "../eval/options.ts";
+import { options, reservation, turnReservation } from "../eval/options.ts";
 import { grader, type Sample, type Turn } from "../eval/score.ts";
 
 test("eval spending is opt-in and bounded by both configured limits", () => {
+  assert.equal(options(["--live"]).deployed, false);
+  assert.throws(() => options(["--deployed"]));
+  assert.throws(() => options(["--live", "--deployed"], "0.02"));
+  assert.equal(turnReservation, 4 * reservation);
+  assert.equal(options(["--live", "--deployed", "--budget=0.10"]).budget, 0.10);
   assert.equal(options([]).live, false);
   assert.equal(options([], "1").budget, 0);
   assert.equal(options(["--live"]).budget, 0.10);
