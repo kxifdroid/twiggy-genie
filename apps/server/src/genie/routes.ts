@@ -55,7 +55,7 @@ export function chatRouter(db: Database, options: ModelOptions = {}) {
       }
       const usage = { input_tokens: 0, output_tokens: 0, estimated_usd: 0, model_calls: 0 };
       stage = "respond";
-      const answer = await respond({ db, userId, conversationId: id, message, context, signal, mcp, options, usage, emit });
+      const answer = await respond({ db, userId, session:res.locals.session, conversationId: id, message, context, signal, mcp, options, usage, emit });
       stage = "save_conversation";
       const now = Date.now();
       await db.conversation.update({

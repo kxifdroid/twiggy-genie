@@ -23,9 +23,11 @@ export function createApp(db: Database, schedule?: (userId: string, orderId: str
   app.disable("x-powered-by");
   if (process.env.RENDER === "true") app.set("trust proxy", 1);
   app.use((_req, res, next) => {
+    if (_req.path.startsWith("/api/")) res.set("Cache-Control", "no-store");
     res.set({
-      "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "no-referrer",
+      "Permissions-Policy": "microphone=(self), camera=(), geolocation=()",
+      "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
     });
     next();

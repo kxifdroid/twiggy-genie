@@ -291,6 +291,21 @@ footer {
 .composer:focus-within {
   border-color: #f39470;
 }
+.voiceTools, .voiceTools label, .voiceTools button, .mealPick, .reader {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.voiceTools { flex-wrap: wrap; gap: 8px 14px; margin: 0 8px 8px; color: var(--muted); font-size: 13px; }
+.voiceTools button, .voiceTools label, .voiceTools select { min-height: 32px; cursor: pointer; }
+.voiceTools select { border: 1px solid #ded7cf; border-radius: 10px; background: white; color: inherit; font: inherit; }
+.voiceTools input { width: 16px; height: 16px; accent-color: #b34314; }
+.voiceTools button, .mealPick { color: #9b3910; font-weight: 650; }
+.mealPick { margin: 12px auto; font-size: 15px; }
+.reader { padding: 8px; color: #72665b; }
+.composer .mic { background: #fff0e5; color: #9b3910; }
+.composer .mic[aria-pressed="true"] { color: white; background: #af3212; }
+button:focus-visible, select:focus-visible { outline: 3px solid #117761; outline-offset: 3px; }
 textarea {
   background: none;
   resize: none;

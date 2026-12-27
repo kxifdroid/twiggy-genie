@@ -10,6 +10,8 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import Markdown from "react-markdown";
+import { Volume2 } from "lucide-react";
+import { mealAt } from "../../meal";
 import { Genie } from "./art";
 import { money, type Turn, type Cart, type Order } from "./api";
 
@@ -25,7 +27,10 @@ export function Welcome({ choose, signedIn }: { choose: (s: string) => void; sig
       <h1>
         What are you <em>craving?</em>
       </h1>
-      <p>Tell me what sounds good. I’ll find it and help you order.</p>
+      <p>Ask in English or Hinglish. I’ll find food that fits your preferences.</p>
+      <button className="mealPick" onClick={() => choose("Suggest something for " + mealAt())}>
+        <Sparkles size={15}/> Suggestions for {mealAt()}
+      </button>
       <div className="ideas">
         {ideas.map(([title, message], i) => (
           <button key={title} onClick={() => choose(message)}>
@@ -63,6 +68,7 @@ export function Exchange({
   turn: t,
   active,
   loading,
+  read,
   cart,
   send,
   live,
@@ -71,6 +77,7 @@ export function Exchange({
   turn: Turn;
   active: boolean;
   loading: boolean;
+  read?: (s: string) => void;
   cart: Cart;
   send: (s: string) => void;
   live?: Order;
@@ -87,6 +94,8 @@ export function Exchange({
       <div className="bubble">{t.message}</div>
       <div className="sender">
         <Genie /> Genie
+        {read && !loading && t.reply && <button className="reader" aria-label="Read reply aloud"
+          onClick={() => read(t.reply)}><Volume2 size={16}/></button>}
       </div>
       {t.trace.length > 0 && (
         <details className="trace">
@@ -118,7 +127,7 @@ export function Exchange({
       {t.numbered && t.options ? (
         <>
           {t.alternativeNotice && <p>{t.alternativeNotice}</p>}
-          <p>Which would you like to add?</p>
+          <p>{t.prompt ?? "Which would you like to add?"}</p>
           {t.options.map((d, i) => (
             <div className="dish" key={i}>
               <div>
@@ -138,7 +147,7 @@ export function Exchange({
                     send("Add the " + (["first", "second", "third"][i] || String(i + 1)) + " one.")
                   }
                 >
-                  <Plus size={15} /> Add
+                  <Plus size={15} /> {t.swap ? "Replace" : "Add"}
                 </button>
               )}
             </div>
@@ -162,7 +171,7 @@ export function Exchange({
         ) : (
           <div className="actions">
             <button className="primary" onClick={() => send("yes")}>
-              {cancel
+              {t.awaiting_confirmation === "budget" ? "Confirm budget" : cancel
                 ? "Confirm cancellation"
                 : p
                   ? (p.high_value_required ? "Approve " : "Place order · ") + money(p.total)

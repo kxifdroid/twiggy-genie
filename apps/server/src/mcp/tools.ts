@@ -84,13 +84,14 @@ export function createTwiggyMcp(db: Database, userId: string, schedule?: (uid: s
 
   server.registerTool("search_restaurants", {
     description: "Find open restaurants and eligible dishes in the delivery city. Use dish keywords for query, cuisine for categories like Desserts, and constraints for diet, allergies, INR total, spice and ETA. Repeat constraints and quantity on add.",
-    inputSchema: s.search.extend({ personalize: z.boolean().optional() }), outputSchema: output(s.results), annotations: read,
+    inputSchema: s.search.extend({ personalize: z.boolean().optional(),
+      meal: z.enum(["breakfast","lunch","snacks","dinner","late night"]).optional() }), outputSchema: output(s.results), annotations: read,
   }, ({ constraints, personalize, ...filters }) => run("Restaurant search complete.",
     () => catalogue(db, userId, { ...filters, ...constraints }, undefined, personalize)));
 
   server.registerTool("get_menu", {
     description: "Get eligible dishes for a restaurant ID such as R001. Empty results mean no matches.",
-    inputSchema: s.menu, outputSchema: output(s.dishes), annotations: read,
+    inputSchema: s.menu.extend({ replacing_dish_id: z.string().regex(/^D\d{4}$/).optional() }), outputSchema: output(s.dishes), annotations: read,
   }, ({ restaurant_id, constraints, ...filters }) => run("Menu retrieved.",
     () => catalogue(db, userId, { ...filters, ...constraints }, restaurant_id)));
 

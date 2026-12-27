@@ -12,6 +12,7 @@ export type Usage = { input_tokens: number; output_tokens: number; model_calls: 
 
 export async function metered<T extends { input: number; output: number }>(
   db: Database, conversationId: string, usage: Usage, call: () => Promise<T>,
+  session?: Pick<Express.Locals["session"], "id" | "userId">,
 ): Promise<T> {
   const cap = Number(process.env.GENIE_BUDGET_USD ?? 1);
   // Reserve before dispatch. Concurrent users share the same application allowance.
@@ -27,8 +28,24 @@ export async function metered<T extends { input: number; output: number }>(
     }, 0);
     if (!Number.isFinite(cap) || spent + estimate(inputReserve, outputLimit) > cap)
       throw new CommerceError("GENIE_BUDGET_REACHED", 429);
+    if (session) {
+      const personal = await tx.message.groupBy({
+        by:["toolCallId"], where:{ toolName:ledger, conversation:{ userId:session.userId } },
+        _sum:{ inputTokens:true, outputTokens:true },
+      });
+      let userCost = 0, sessionCost = 0;
+      for (const row of personal) {
+        const cost = estimate(row._sum.inputTokens ?? 0, row._sum.outputTokens ?? 0);
+        userCost += cost;
+        if (row.toolCallId === session.id) sessionCost += cost;
+      }
+      const reserved = estimate(inputReserve, outputLimit);
+      if (!(userCost + reserved <= Number(process.env.GENIE_USER_USD ?? 0.05)) ||
+          !(sessionCost + reserved <= Number(process.env.GENIE_SESSION_USD ?? 0.025)))
+        throw new CommerceError("PERSONAL_BUDGET_REACHED", 429);
+    }
     return tx.message.create({ data: {
-      conversationId, role: "TOOL", toolName: ledger, content: "Usage reserved",
+      conversationId, role: "TOOL", toolName: ledger, toolCallId: session?.id, content: "Usage reserved",
       inputTokens: inputReserve, outputTokens: outputLimit,
     } });
   });

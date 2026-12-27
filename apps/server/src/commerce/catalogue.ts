@@ -5,11 +5,14 @@ import { checkStore, CommerceError, limits, tighten, travelMinutes, violation } 
 import { customerFor, activeCart } from "./cart.ts";
 import { cuisineName, keywords, matchesKeywords, parseSearch } from "./search.ts";
 import { deliveries, preferences } from "./preferences.ts";
+import { mealRank, meals } from "../../../meal.ts";
+import { weather } from "./weather.ts";
 
 const text = z.string().trim().min(1).max(120);
 const number = z.coerce.number().int().min(1).max(2147483647);
 const spice = z.coerce.number().int().min(0).max(5);
 const filters = z.strictObject({
+  replacing_dish_id: z.string().optional(), meal: z.enum(meals).optional(),
   query: text.optional(), restaurant_name: text.optional(), cuisine: text.optional(),
   city: profile.shape.city.optional(), min_rating: z.coerce.number().min(0).max(5).optional(),
   max_price: number.optional(), quantity: number.max(100).default(1),
@@ -25,7 +28,7 @@ const storeFields = { id: true, city: true, isOpen: true, name: true,
   lat: true, lng: true, rating: true, cuisine: true } as const;
 
 export async function catalogue(db: Database, userId: string, raw: unknown, id?: string, personalize = false) {
-  const { query, restaurant_name, cuisine, city, min_rating, max_price, quantity: count, limit, ...extra } = filters.parse(raw);
+  const { query, restaurant_name, cuisine, city, min_rating, max_price, quantity: count, limit, replacing_dish_id, meal, ...extra } = filters.parse(raw);
   const [customer, cart, history] = await Promise.all([
     customerFor(db, userId), activeCart(db, userId), personalize ? deliveries(db, userId) : [],
   ]);
@@ -35,7 +38,9 @@ export async function catalogue(db: Database, userId: string, raw: unknown, id?:
   const categoryFilter = category.term || (Object.keys(category.rules).length ? undefined : cuisine);
   const quantity = Math.max(count, parsed.servings ?? 1);
   const rules = tighten(tighten(limits.parse(cart?.constraints ?? {}), extra), tighten(parsed.rules, category.rules));
-  const subtotal = cart?.items.reduce((sum, i) => sum + i.quantity * i.dish.price, 0) ?? 0;
+  if (replacing_dish_id && (!id || cart?.restaurantId !== id || !cart.items.some(i => i.dishId === replacing_dish_id)))
+    throw new CommerceError("CART_CHANGED");
+  const subtotal = cart?.items.reduce((sum, i) => sum + (i.dishId === replacing_dish_id ? 0 : i.quantity * i.dish.price), 0) ?? 0;
   const stores = await db.restaurant.findMany({
     where: {
       ...(id ? { id } : { city: customer.profile.city, isOpen: true }),
@@ -85,10 +90,13 @@ export async function catalogue(db: Database, userId: string, raw: unknown, id?:
     return { ...restaurant, dishes: matching_dishes.slice(0, limit ?? 25), ...info };
   }
   const rank = preferences(history);
+  const condition = meal ? await weather(customer.profile.city) : undefined;
   const matches = results.filter(r => r.matching_dishes.length).map(r => {
     const ranked = r.matching_dishes.map(d => {
       const { score, reason } = rank(d.dish_id, r.restaurant_id, r.cuisine);
-      return { score, dish: reason ? { ...d, preference: reason } : d };
+      const timing = meal && mealRank(d.name, meal, condition);
+      const preference = [reason, timing?.reason].filter(Boolean).join(" · ");
+      return { score: score + (timing?.score ?? 0) * 1000, dish: preference ? { ...d, preference } : d };
     }).sort((a, b) => b.score - a.score);
     return { score: ranked[0].score, restaurant: { ...r, matching_dishes: ranked.slice(0, 5).map(v => v.dish) } };
   }).sort((a, b) => b.score - a.score);

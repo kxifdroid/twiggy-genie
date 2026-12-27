@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { useVoice } from "./voice";
+import { Mic, Square, VolumeX } from "lucide-react";
 import {
   ArrowUp,
   ChevronDown,
@@ -39,6 +41,8 @@ function Workspace({ reset }: { reset: () => void }) {
   const [tracking, watch] = useState("");
   const [live, update] = useState<Order>();
   const [draft, write] = useState("");
+  const voice = useVoice(draft, write);
+  const sending = useRef(false);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [busy, wait] = useState(!!sessionStorage.getItem("twiggy.token"));
   const [streaming, respond] = useState(false);
@@ -140,12 +144,15 @@ function Workspace({ reset }: { reset: () => void }) {
   }
   async function send(message: string) {
     message = message.trim();
-    if (!message || busy) return;
+    if (!message || busy || sending.current || voice.listening) return;
     if (!profile) {
       write(message);
       show("login");
       return;
     }
+    sending.current = true;
+    voice.silence();
+    controller.current = new AbortController();
     open(false);
     wait(true);
     respond(true);
@@ -162,7 +169,7 @@ function Workspace({ reset }: { reset: () => void }) {
       await stream(
         "/chat",
         { message, conversation_id: turn.conversation_id, stream: true },
-        controller.current.signal,
+        AbortSignal.any([controller.current.signal, AbortSignal.timeout(105_000)]),
         (event, data) => {
           switch (event) {
             case "conversation":
@@ -181,6 +188,7 @@ function Workspace({ reset }: { reset: () => void }) {
               const a = data as Answer;
               append({ ...a, running: undefined });
               done = true;
+              if (voice.auto) voice.speak(a.reply);
               if (a.cart) setCart(a.cart);
               if (a.order) {
                 if (a.trace.some((x) => x.tool === "place_order" && x.status === "ok")) setCart(empty);
@@ -193,9 +201,11 @@ function Workspace({ reset }: { reset: () => void }) {
       );
       if (!done) throw new Error("Connection interrupted. Check your cart and orders before retrying.");
     } catch (e) {
-      append({ running: undefined, error: (e as Error).message });
+      append({ running: undefined, error: controller.current.signal.aborted ?
+        "Stopped. Check your cart and orders before repeating a change." : (e as Error).message });
     } finally {
       wait(false);
+      sending.current = false;
       respond(false);
       input.current?.focus();
     }
@@ -269,7 +279,8 @@ function Workspace({ reset }: { reset: () => void }) {
                     send={send}
                     live={live}
                     track={track}
-                    active={t === last && !busy && !t.error}
+                    active={t === last && !busy && !voice.listening && !t.error}
+                    read={voice.canSpeak && !voice.listening ? voice.speak : undefined}
                     loading={t === last && streaming && !t.error}
                   />
                 ))}
@@ -277,6 +288,17 @@ function Workspace({ reset }: { reset: () => void }) {
             )}
           </div>
           <footer>
+            <div className="voiceTools">
+              {voice.available && <select aria-label="Speech language" value={voice.lang} disabled={voice.listening}
+                onChange={e => voice.language(e.target.value)}>
+                <option value="en-IN">English · India</option><option value="hi-IN">Hindi · India</option>
+              </select>}
+              {voice.canSpeak && <label><input type="checkbox" checked={voice.auto}
+                onChange={e => { voice.automatic(e.target.checked); if (!e.target.checked) voice.silence(); }} /> Read replies</label>}
+              {voice.speaking && <button onClick={voice.silence}><VolumeX size={16}/> Stop audio</button>}
+              {voice.listening && <button onClick={voice.cancel}>Cancel dictation</button>}
+              {streaming && <button onClick={() => controller.current.abort()}>Stop reply</button>}
+            </div>
             <form
               className="composer"
               onSubmit={(e) => {
@@ -284,7 +306,14 @@ function Workspace({ reset }: { reset: () => void }) {
                 void send(draft);
               }}
             >
+              {voice.available && <button type="button" className="mic" disabled={busy}
+                title={voice.listening ? "Stop listening" : "Dictate using browser speech services"}
+                aria-label={voice.listening ? "Stop listening" : "Start dictation"} aria-pressed={voice.listening}
+                onClick={voice.listening ? voice.stop : voice.start}>
+                {voice.listening ? <Square size={16}/> : <Mic size={20}/>}
+              </button>}
               <textarea
+                readOnly={voice.listening}
                 ref={input}
                 aria-label="Message Genie"
                 maxLength={1000}
@@ -299,11 +328,13 @@ function Workspace({ reset }: { reset: () => void }) {
                   }
                 }}
               />
-              <button className="primary" aria-label="Send message" disabled={busy || !draft.trim()}>
+              <button className="primary" aria-label="Send message" disabled={busy || voice.listening || !draft.trim()}>
                 <ArrowUp size={23} />
               </button>
             </form>
-            <small>Demo orders only · Genie always asks before placing an order.</small>
+            <small role="status">{voice.listening ? "Listening… Stop to review your words." :
+              voice.notice || (voice.available ? "Demo orders · Dictation uses your browser’s speech service." :
+                "Demo orders · Dictation unavailable in this browser.")}</small>
           </footer>
         </section>
         {drawer && <button className="overlay mobile" aria-label="Dismiss" onClick={() => open(false)} />}

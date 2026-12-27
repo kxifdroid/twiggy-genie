@@ -54,6 +54,9 @@ export type Past = {
 };
 export type Trace = { tool: string; input?: Record<string, unknown>; summary?: string; status?: string; latency_ms?: number };
 export type Answer = {
+  prompt?: string;
+  swap?: boolean;
+  hinglish?: boolean;
   conversation_id: string;
   reply: string;
   cart?: Cart;
@@ -62,7 +65,7 @@ export type Answer = {
   options?: Dish[];
   alternativeNotice?: string;
   order?: Order;
-  awaiting_confirmation?: "checkout" | "cancel" | null;
+  awaiting_confirmation?: "checkout" | "cancel" | "budget" | null;
 };
 export type Turn = Partial<Answer> & {
   message: string;
@@ -92,6 +95,7 @@ export const empty: Cart = {
 };
 export const money = (n: number) => "₹" + n.toLocaleString("en-IN");
 const errors: Record<string, string> = {
+  PERSONAL_BUDGET_REACHED: "Your AI allowance is used up. Cart and checkout still work.",
   INVALID_CREDENTIALS: "Check your email and password.",
   ACCOUNT_CONFLICT: "An account with that email already exists.",
   UNAUTHENTICATED: "Your session expired. Please sign in again.",
@@ -117,7 +121,8 @@ async function request(path: string, method: string, body?: unknown, signal?: Ab
   const token = sessionStorage.getItem("twiggy.token");
   const res = await fetch("/api" + path, {
     method,
-    signal,
+    signal: signal ?? AbortSignal.timeout(90000),
+    redirect: "error",
     headers: {
       ...(body !== undefined && { "Content-Type": "application/json" }),
       ...(token && { Authorization: "Bearer " + token }),

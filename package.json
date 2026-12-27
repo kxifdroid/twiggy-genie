@@ -1,6 +1,10 @@
 {
   "name": "twiggy",
   "private": true,
+  "overrides": {
+    "@prisma/config": { "effect": "^3.22.1" },
+    "prisma": { "mysql2": "^3.24.7" }
+  },
   "type": "module",
   "workspaces": [
     "apps/*"
@@ -23,6 +27,7 @@
     "test": "tsx --test tests/*.test.ts",
     "eval": "tsx eval/run.ts",
     "eval:mcp": "tsx eval/mcp.ts",
+    "eval:multiturn": "tsx --test tests/multiturn.test.ts",
     "build": "npm run db:generate && npm run typecheck && npm run build -w @twiggy/web"
   },
   "dependencies": {

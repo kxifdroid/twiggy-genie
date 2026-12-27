@@ -179,7 +179,7 @@ test("Genie uses the real AI SDK and MCP transport with a simulated OpenAI strea
   assert.equal(steps.length, 0);
   process.env.GENIE_BUDGET_USD = "0";
   const before = requests.length;
-  assert.equal((await post("chat", { conversation_id, message: "Find me lunch" }, token)).status, 429);
+  assert.equal((await post("chat", { conversation_id, message: "Find me noodles" }, token)).status, 429);
   assert.equal((await chat("view cart")).usage.model_calls, 0);
   assert.equal(requests.length, before);
 });

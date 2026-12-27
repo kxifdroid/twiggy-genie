@@ -49,7 +49,7 @@ export class GenieMcp {
     }
     const started = Date.now();
     // Only expose public tool fields. Never include approval IDs, cancellation notes or headers.
-    const visible = ["query", "restaurant_id", "restaurant_name", "city", "cuisine", "constraints",
+    const visible = ["query", "restaurant_id", "restaurant_name", "city", "cuisine", "constraints", "meal", "replacing_dish_id",
       "min_rating", "max_price", "limit", "quantity", "dish_id", "replacement_dish_id",
       "expected_cart_version", "order_id", "accept_budget_override", "personalize", "repeat_order_id"];
     const input = Object.fromEntries(Object.entries(args).filter(([key]) => visible.includes(key)));
