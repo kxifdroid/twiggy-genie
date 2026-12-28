@@ -1,3 +1,6 @@
+import { KeyDialog } from "./key";
+import type { PersonalAI } from "../../personal";
+import { KeyRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { useVoice } from "./voice";
@@ -41,7 +44,8 @@ function Workspace({ reset }: { reset: () => void }) {
   const [tracking, watch] = useState("");
   const [live, update] = useState<Order>();
   const [draft, write] = useState("");
-  const voice = useVoice(draft, write);
+  const [personal,setPersonal] = useState<PersonalAI>();
+  const voice = useVoice(draft, write,personal);
   const startCloud = () => profile ? voice.record() : show("login");
   const sending = useRef(false);
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -146,6 +150,11 @@ function Workspace({ reset }: { reset: () => void }) {
   async function send(message: string) {
     message = message.trim();
     if (!message || busy || sending.current || voice.listening) return;
+    if (/\bsk-[\w-]{20,}/.test(message)) {
+      write("");
+      fail("Keep API keys out of chat. Use the API key button in the top bar.");
+      return;
+    }
     if (!profile) {
       write(message);
       show("login");
@@ -199,6 +208,7 @@ function Workspace({ reset }: { reset: () => void }) {
             }
           }
         },
+        personal,
       );
       if (!done) throw new Error("Connection interrupted. Check your cart and orders before retrying.");
     } catch (e) {
@@ -222,6 +232,12 @@ function Workspace({ reset }: { reset: () => void }) {
             <ChevronDown size={14} />
           </button>
           <div className="spacer" />
+          <button className={"history keyButton"+(personal?" connected":"")} disabled={busy || voice.listening}
+            title={personal ? "Using your key · "+personal.model : "Use your own OpenAI API key"}
+            aria-label={personal ? "API key settings, using "+personal.model : "API key settings"}
+            onClick={()=>show("key")}>
+            <KeyRound size={18}/><span>{personal?"My key":"API key"}</span>
+          </button>
           <button
             aria-label="My orders"
             className="history"
@@ -371,7 +387,10 @@ function Workspace({ reset }: { reset: () => void }) {
           <X size={16} />
         </button>
       )}
-      {dialog === "orders" ? (
+      {dialog === "key" ? <KeyDialog current={personal} close={close} apply={value=>{
+        setPersonal(value);
+        close();
+      }}/> : dialog === "orders" ? (
         <Orders close={close} select={track} />
       ) : (
         dialog && (

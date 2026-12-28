@@ -1,3 +1,4 @@
+import {personalHeaders, type PersonalAI} from "../../personal";
 // Use Web Audio to produce one wire format across browser-specific recorder codecs.
 export function wav(samples: Float32Array, rate: number) {
   const count = Math.min(240000,Math.floor(samples.length*16000/rate));
@@ -60,10 +61,10 @@ export async function capture(signal:AbortSignal, ready:(stop:()=>void)=>void) {
   }
 }
 
-export async function upload(audio:ArrayBuffer, language:string, token:string, signal:AbortSignal) {
+export async function upload(audio:ArrayBuffer, language:string, token:string, signal:AbortSignal, ai?:PersonalAI) {
   signal.throwIfAborted();
   const response=await fetch("/api/transcribe?language="+encodeURIComponent(language),{
-    method:"POST",signal,body:audio,headers:{"Content-Type":"audio/wav",Authorization:"Bearer "+token,
+    method:"POST",redirect:"error",signal,body:audio,headers:{...personalHeaders(ai),"Content-Type":"audio/wav",Authorization:"Bearer "+token,
       "X-Voice-Consent":"yes","X-Recording-Id":crypto.randomUUID()},
   });
   if(response.status===401) throw new Error("AUTH");

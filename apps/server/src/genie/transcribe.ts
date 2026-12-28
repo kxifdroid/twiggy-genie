@@ -1,3 +1,4 @@
+import { requestAI } from "./personal.ts";
 import express from "express";
 import { z } from "zod";
 import type { Database } from "../db.ts";
@@ -30,7 +31,8 @@ export function speechRouter(db: Database, options: ModelOptions = {}) {
     const language = z.enum(["auto","en-IN","hi-IN","mixed"]).parse(req.query.language ?? "auto");
     if (!req.is("audio/wav")) throw new CommerceError("INVALID_AUDIO",415);
     validateRecording(req.body);
-    const key = options.apiKey ?? process.env.OPENAI_API_KEY;
+    const ai = requestAI(req,options);
+    const key = ai.apiKey ?? process.env.OPENAI_API_KEY;
     if (!key?.trim()) throw new CommerceError("OPENAI_KEY_MISSING",503);
     const form = new FormData();
     form.set("file",new Blob([new Uint8Array(req.body)],{type:"audio/wav"}),"order.wav");
@@ -48,7 +50,9 @@ export function speechRouter(db: Database, options: ModelOptions = {}) {
         });
         if(!response.ok) {
           console.warn("Transcription rejected",response.status);
-          throw new CommerceError(response.status===429?"PROVIDER_BUSY":"TRANSCRIPTION_FAILED",502,
+          throw new CommerceError(ai.personalModel && response.status===401 ? "INVALID_PERSONAL_KEY" :
+            ai.personalModel && response.status===403 ? "PERSONAL_MODEL_ACCESS" :
+            response.status===429?"PROVIDER_BUSY":"TRANSCRIPTION_FAILED",502,
             {provider_status:response.status});
         }
         const data = await response.json();
@@ -61,7 +65,7 @@ export function speechRouter(db: Database, options: ModelOptions = {}) {
         console.warn("Transcription interrupted",controller.signal.aborted?"cancelled":"provider");
         throw new CommerceError("TRANSCRIPTION_FAILED",502);
       }
-    },res.locals.session,recordingId);
+    },res.locals.session,recordingId,ai.personalModel);
     if(!result.text) throw new CommerceError("NO_SPEECH",422);
     res.json({text:result.text,usage});
   });

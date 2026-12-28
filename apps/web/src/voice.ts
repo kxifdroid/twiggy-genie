@@ -1,3 +1,4 @@
+import type {PersonalAI} from "../../personal";
 import { capture, upload } from "./record";
 import { useEffect, useRef, useState } from "react";
 import { speechError, transcript } from "./transcript";
@@ -15,7 +16,7 @@ interface Recognition {
 }
 type VoiceWindow = Window & { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
 
-export function useVoice(draft: string, write: (s: string) => void) {
+export function useVoice(draft: string, write: (s: string) => void, ai?:PersonalAI) {
   const browser = window as VoiceWindow;
   const Engine = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
   const synth = window.speechSynthesis;
@@ -131,7 +132,7 @@ export function useVoice(draft: string, write: (s: string) => void) {
       finish.current=null;
       setPhase("Transcribing");
       timeout.current=window.setTimeout(expire,25000);
-      const words=await upload(audio,lang,token,job.signal);
+      const words=await upload(audio,lang,token,job.signal,ai);
       if(!job.signal.aborted) review(words);
     } catch(e) {
       if(job.signal.aborted) return;

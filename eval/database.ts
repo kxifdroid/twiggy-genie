@@ -49,7 +49,7 @@ export async function isolated<T>(run: (db: Database) => Promise<T>) {
     try { await db.$disconnect(); } finally {
       if (ctl) {
         execFileSync(ctl, ["-D", databaseDir, "-m", "fast", "-w", "stop"], { windowsHide: true });
-        await rm(databaseDir, { recursive: true, force: true });
+        await rm(databaseDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
       } else await pg.stop();
     }
   }

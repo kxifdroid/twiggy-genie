@@ -12,6 +12,8 @@ export function speechError(code: string) {
     "language-not-supported":"Try another language or use cloud dictation.",
     "no-speech":"No speech detected. Try again.",
     aborted:"Dictation interrupted. Try again.",
+    INVALID_PERSONAL_KEY:"Check your OpenAI key in API key settings.",
+    PERSONAL_MODEL_ACCESS:"Check transcription permissions for your OpenAI project.",
     AUTH:"Sign in or try as guest before using cloud dictation.",
     NO_SPEECH:"No speech detected. Speak closer to the microphone.",
     TRANSCRIPTION_FAILED:"Transcription failed. Check your connection or try typing.",

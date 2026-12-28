@@ -14,6 +14,10 @@ The free service can take about a minute to wake. Open health before a demo. [Se
 
 ## Try Genie
 
+**Optional personal API key.** Open **API key** beside **My orders**, enter a restricted OpenAI project key and choose GPT-5.4 nano or GPT-5.4 mini. **Use my key** changes the current tab only. Open **My key** to change the model or remove the key. Refreshing or signing out also clears it. Key access is checked on the first provider call. Simple requests can run without a provider.
+
+Only use this on a device and deployment you trust. The browser passes the key over HTTPS to Twiggy on chat and cloud transcription requests. The server uses it to authenticate to OpenAI. The app does not persist the key. Ordinary chat history, transcripts you send and usage accounting still apply. The key owner pays for calls, including separately approved cloud dictation. Removing a key does not revoke it at OpenAI or undo charges. Review [OpenAI key safety](https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety).
+
 Choose **Sign in → Try as guest**. Use Bengaluru, veg, peanut allergy, ₹500. Expand the trace under a reply to inspect the tool and latency. The cart belongs to the account across chats.
 
 | Try | Expected behavior |
@@ -158,6 +162,7 @@ Copy [.env.example](.env.example) locally. Never expose credentials to Vite or c
 | --- | --- |
 | `DATABASE_URL`, `DIRECT_URL` | Pooled application and direct migration/seed connections to the same database |
 | `OPENAI_API_KEY` | Server-only key for model-backed chat and cloud dictation |
+| `GENIE_PERSONAL_USER_USD`, `GENIE_PERSONAL_SESSION_USD` | Personal-key estimates across models, default $0.25 per user and $0.10 per session, separate from shared usage |
 | `GENIE_BUDGET_USD` | Cumulative database allowance, default $1, Render blueprint $0.25. Zero disables paid dispatch. |
 | `GENIE_USER_USD`, `GENIE_SESSION_USD` | Cumulative user and session estimates, defaults $0.05 and $0.025 |
 | `GENIE_WEATHER` | Optional `true` for weather ranking |

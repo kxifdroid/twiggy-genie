@@ -404,3 +404,52 @@ test("sample intents preserve search restrictions or ask for clarification", {
     }
   }
 });
+
+test("personal chat keys are request-scoped, priced separately and never persisted", {
+  skip: !process.env.TEST_DATABASE_URL,
+}, async t=>{
+  const db=createDatabase(process.env.TEST_DATABASE_URL!);
+  const key="sk-proj-"+randomUUID(), rejected="sk-proj-"+randomUUID();
+  const calls:string[]=[];
+  const server=createApp(db,undefined,{apiKey:"shared-test",providerFetch:async(url,init)=>{
+    assert.equal(String(url),"https://api.openai.com/v1/chat/completions");
+    const bearer=new Headers(init?.headers).get("Authorization");
+    const payload=JSON.parse(String(init?.body));
+    assert(!String(init?.body).includes(key));
+    assert.equal(init?.redirect,"error");
+    if(bearer==="Bearer "+rejected) {
+      calls.push("rejected");
+      return Response.json({error:{code:"invalid_api_key",message:rejected,type:"invalid_request_error"}},{status:401});
+    }
+    const personal=bearer==="Bearer "+key;
+    if(!personal) assert.equal(bearer,"Bearer shared-test");
+    assert.equal(payload.model,personal?"gpt-5.4-mini":"gpt-5.4-nano");
+    calls.push(payload.model);
+    return modelResponse(payload.model,"Which noodles do you prefer?");
+  }}).listen(0,"127.0.0.1");
+  t.after(async()=>{server.close();await db.$disconnect()});
+  await once(server,"listening");
+  const addr=server.address();
+  assert(addr&&typeof addr!=="string");
+  const base="http://127.0.0.1:"+addr.port+"/api/";
+  const headers={"Content-Type":"application/json"};
+  const {token}=await (await fetch(base+"eval/token",{method:"POST",headers,
+    body:JSON.stringify({diet:"veg",city:"Delhi",allergens:[],budget:500})})).json();
+  async function send(secret?:string,model?:string,message="Find noodles"){
+    const response=await fetch(base+"chat",{method:"POST",headers:{...headers,Authorization:"Bearer "+token,
+      ...(secret && {"X-Twiggy-OpenAI-Key":secret}),...(model && {"X-Twiggy-Chat-Model":model})},
+      body:JSON.stringify({message,stream:false})});
+    const raw=await response.text();
+    assert(!raw.includes(key)&&!raw.includes(rejected));
+    return JSON.parse(raw);
+  }
+  assert.equal((await send(undefined,"gpt-5.4-mini")).error,"INVALID_PERSONAL_KEY");
+  assert.equal((await send(key,"unknown")).error,"INVALID_CHAT_MODEL");
+  assert.equal((await send(undefined,undefined,key)).error,"KEY_IN_CHAT");
+  assert.equal((await send(key,"gpt-5.4-mini")).usage.estimated_usd,.000375);
+  assert.equal((await send(rejected,"gpt-5.4-mini")).error,"INVALID_PERSONAL_KEY");
+  assert.equal((await send()).usage.estimated_usd,estimate(200,50));
+  assert.deepEqual(calls,["gpt-5.4-mini","rejected","gpt-5.4-nano"]);
+  const saved=JSON.stringify(await db.conversation.findMany({include:{messages:true}}));
+  assert(!saved.includes(key)&&!saved.includes(rejected));
+});

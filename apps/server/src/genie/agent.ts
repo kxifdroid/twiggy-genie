@@ -462,7 +462,7 @@ export async function respond(turn: Turn) {
         () => decide(options, prompt, signal, delta => {
           // Once search results exist, only the canonical list may be shown or selected.
           if (!searched && !repair) emit("text", { delta });
-        }, readOnly, repair), turn.session);
+        }, readOnly, repair), turn.session, undefined, options.personalModel);
       if (decision.issue) {
         diagnostics.push(decision.issue);
         console.warn("INVALID_MODEL_ACTION", decision.issue);

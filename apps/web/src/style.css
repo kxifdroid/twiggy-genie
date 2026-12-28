@@ -809,3 +809,21 @@ select {
   .composer .mic[aria-pressed="true"]:enabled { animation: recording 1.3s infinite; }
   @keyframes recording { 50% { box-shadow: 0 0 0 6px #af321229; } }
 }
+.keyButton.connected { color: #087452; }
+.keyButton.connected::after { content: ""; background: currentColor; width: 6px; height: 6px; border-radius: 50%; }
+.keyField { position: relative; margin-top: -8px; }
+.keyField input { padding-right: 46px; width: 100%; }
+.keyField button { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); }
+.keyForm aside { padding: 14px 16px; background: #faf7f2; border-radius: 14px; font-size: 13px; line-height: 1.45; font-weight: 400; }
+.keyForm aside strong { display: flex; align-items: center; gap: 7px; color: #16614b; }
+.keyForm aside p { margin: 8px 0 0; }
+.keyForm a { color: #944116; }
+.keyForm [role="alert"] { color: #ae3518; }
+.keyActions { display: flex; gap: 10px; }
+.keyActions .primary { flex: 1; }
+@media(max-width: 430px) {
+  nav .wrap { gap: 6px; }
+  nav .brand { font-size: 16px; }
+  nav .location { padding-left: 4px; }
+  nav .keyButton.connected::after { display: none; }
+}

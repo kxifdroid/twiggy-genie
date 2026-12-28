@@ -1,3 +1,4 @@
+import type { ChatModel } from "../../../personal.ts";
 import { createOpenAI } from "@ai-sdk/openai";
 import { APICallError, streamText, tool } from "ai";
 import { z } from "zod";
@@ -32,22 +33,22 @@ Use search_restaurants for recommendations. Never write numbered options yoursel
 For explicit orders find and add a suitable match. For a selection use the matching dish ID from earlier results. Do not add when the user only wants suggestions.
 If a requested item or restaurant is unavailable never silently substitute. Use one tool at a time. Never ask for credentials or confirmation IDs.`;
 
-export type ModelOptions = { apiKey?: string; providerFetch?: typeof fetch };
+export type ModelOptions = { personalModel?: ChatModel; apiKey?: string; providerFetch?: typeof fetch };
 export type ActionIssue = { reason: "multiple_calls" | "unknown_tool" | "invalid_arguments"; tool?: keyof typeof tools };
 export async function decide(options: ModelOptions, prompt: string, signal: AbortSignal, delta: (s: string) => void, browsing = false, repair = false) {
   const apiKey = options.apiKey ?? process.env.OPENAI_API_KEY;
   if (!apiKey?.trim()) throw new CommerceError("OPENAI_KEY_MISSING", 503);
   const openai = createOpenAI({
-    apiKey,
+    apiKey, baseURL:"https://api.openai.com/v1",
     fetch: async (url, init) => {
       if (typeof init?.body !== "string" || Buffer.byteLength(init.body) > 28000)
         throw new CommerceError("GENIE_CONTEXT_TOO_LARGE", 413);
-      return (options.providerFetch ?? fetch)(url, init);
+      return (options.providerFetch ?? fetch)(url, {...init,redirect:"error"});
     },
   });
   const available = browsing || repair ? discoveryTools : tools;
   const stream = streamText({
-    model: openai.chat(modelId), system, prompt, tools: available, maxOutputTokens: outputLimit,
+    model: openai.chat(options.personalModel ?? modelId), system, prompt, tools: available, maxOutputTokens: outputLimit,
     ...(repair && { toolChoice: "required" as const }),
     maxRetries: 0, abortSignal: signal,
     providerOptions: { openai: { reasoningEffort: "none", parallelToolCalls: false, store: false } },
@@ -81,9 +82,12 @@ export async function decide(options: ModelOptions, prompt: string, signal: Abor
         "unsupported_parameter", "unsupported_value", "context_length_exceeded",
       ]) }) }).safeParse(error?.data);
       const code = parsed.success ? parsed.data.error.code : undefined;
-      const details = { model: modelId, provider_status: status, provider_code: code };
+      const details = { model: options.personalModel ?? modelId, provider_status: status, provider_code: code };
       console.warn("OpenAI request failed", details);
-      throw new CommerceError("OPENAI_REQUEST_FAILED", 502, details);
+      const reason = status===401 ? "INVALID_PERSONAL_KEY" :
+        status===403 || status===404 ? "PERSONAL_MODEL_ACCESS" :
+        status===429 ? "PERSONAL_QUOTA" : "OPENAI_REQUEST_FAILED";
+      throw new CommerceError(options.personalModel ? reason : "OPENAI_REQUEST_FAILED", 502, details);
     }
   }
   const tokens = await stream.totalUsage;

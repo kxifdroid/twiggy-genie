@@ -1,3 +1,4 @@
+import { chatModels, type ChatModel } from "../../../personal.ts";
 import type { Database } from "../db.ts";
 import { CommerceError } from "../commerce/rules.ts";
 
@@ -11,7 +12,8 @@ export const speechModel = "gpt-4o-mini-transcribe";
 const speechLedger = "genie:" + speechModel;
 // Conservatively count the short text prompt at the audio rate too.
 function costOf(name: string | null, input: number, output: number) {
-  if (name === speechLedger) return (3 * input + 5 * output) / 1_000_000;
+  if(name==="personal:gpt-5.4-mini") return (.75*input + 4.5*output)/1_000_000;
+  if (name === speechLedger || name==="personal:"+speechModel) return (3 * input + 5 * output) / 1_000_000;
   return name === previousLedger ? (input + 8 * output) / 4_000_000 : estimate(input, output);
 }
 const previousLedger = "genie:gpt-5-mini";
@@ -20,9 +22,10 @@ export type Usage = { input_tokens: number; output_tokens: number; model_calls: 
 export async function metered<T extends { input: number; output: number }>(
   db: Database, conversationId: string | null, usage: Usage, call: () => Promise<T>,
   session?: Pick<Express.Locals["session"], "id" | "userId">,
-  recordingId?: string,
+  recordingId?: string, personalModel?: ChatModel,
 ): Promise<T> {
-  const toolName = recordingId ? speechLedger : ledger;
+  const toolName = personalModel ? "personal:"+(recordingId ? speechModel : personalModel) : recordingId ? speechLedger : ledger;
+  const scope = personalModel ? [...chatModels,speechModel].map(id=>"personal:"+id) : [ledger,speechLedger];
   const inputTokens = recordingId ? 1000 : inputReserve;
   const outputTokens = recordingId ? 2000 : outputLimit;
   const reserved = costOf(toolName, inputTokens, outputTokens);
@@ -30,7 +33,7 @@ export async function metered<T extends { input: number; output: number }>(
   // Reserve before dispatch. Concurrent users share the same application allowance.
   const entry = await db.$transaction(async tx => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(72816302)`;
-    const totals = await tx.message.groupBy({
+    const totals = personalModel ? [] : await tx.message.groupBy({
       by: ["toolName"], where: { toolName: { in: [ledger, previousLedger, speechLedger] } },
       _sum: { inputTokens: true, outputTokens: true },
     });
@@ -38,11 +41,11 @@ export async function metered<T extends { input: number; output: number }>(
       const input = _sum.inputTokens ?? 0, output = _sum.outputTokens ?? 0;
       return sum + costOf(toolName, input, output);
     }, 0);
-    if (!Number.isFinite(cap) || spent + reserved > cap)
+    if (!personalModel && (!Number.isFinite(cap) || spent + reserved > cap))
       throw new CommerceError("GENIE_BUDGET_REACHED", 429);
     if (session) {
       const personal = await tx.message.groupBy({
-        by:["toolName","toolCallId"], where:{ toolName:{in:[ledger,speechLedger]}, conversation:{ userId:session.userId } },
+        by:["toolName","toolCallId"], where:{ toolName:{in:scope}, conversation:{ userId:session.userId } },
         _sum:{ inputTokens:true, outputTokens:true },
       });
       let userCost = 0, sessionCost = 0;
@@ -52,8 +55,8 @@ export async function metered<T extends { input: number; output: number }>(
         if (row.toolCallId === session.id) sessionCost += cost;
       }
 
-      if (!(userCost + reserved <= Number(process.env.GENIE_USER_USD ?? 0.05)) ||
-          !(sessionCost + reserved <= Number(process.env.GENIE_SESSION_USD ?? 0.025)))
+      if (!(userCost + reserved <= Number(personalModel ? (process.env.GENIE_PERSONAL_USER_USD ?? .25) : (process.env.GENIE_USER_USD ?? .05))) ||
+          !(sessionCost + reserved <= Number(personalModel ? (process.env.GENIE_PERSONAL_SESSION_USD ?? .10) : (process.env.GENIE_SESSION_USD ?? .025))))
         throw new CommerceError("PERSONAL_BUDGET_REACHED", 429);
     }
     if (recordingId && session) {

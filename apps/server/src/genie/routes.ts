@@ -1,3 +1,4 @@
+import { requestAI } from "./personal.ts";
 import { Router } from "express";
 import { z } from "zod";
 import type { Database } from "../db.ts";
@@ -18,6 +19,8 @@ export function chatRouter(db: Database, options: ModelOptions = {}) {
   const busy = new Set<string>();
   router.post("/", async (req, res) => {
     const { message, conversation_id, stream } = input.parse(req.body);
+    const ai = requestAI(req,options);
+    if (/\bsk-[\w-]{20,}/.test(message)) throw new CommerceError("KEY_IN_CHAT",400);
     const { userId } = res.locals.session;
     if (busy.has(userId)) throw new CommerceError("CHAT_BUSY");
     busy.add(userId);
@@ -55,7 +58,7 @@ export function chatRouter(db: Database, options: ModelOptions = {}) {
       }
       const usage = { input_tokens: 0, output_tokens: 0, estimated_usd: 0, model_calls: 0 };
       stage = "respond";
-      const answer = await respond({ db, userId, session:res.locals.session, conversationId: id, message, context, signal, mcp, options, usage, emit });
+      const answer = await respond({ db, userId, session:res.locals.session, conversationId: id, message, context, signal, mcp, options:ai, usage, emit });
       stage = "save_conversation";
       const now = Date.now();
       await db.conversation.update({

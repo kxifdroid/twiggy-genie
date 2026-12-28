@@ -73,6 +73,10 @@ Chat SSE reports conversation, tool start, result, text and completion or error.
 
 ## Cost and failure boundaries
 
+The optional personal key lives in the current React workspace. Authenticated chat and transcription requests carry it in X-Twiggy-OpenAI-Key with an allowlisted X-Twiggy-Chat-Model. Keep these headers out of proxy logs and monitoring. Use HTTPS in production. The key passes through the hosting infrastructure and application process, so users must trust both. No key is forwarded to MCP, placed in model prompts or stored in the usage ledger. Only OpenAI endpoints are allowed and provider redirects are disabled. Failed personal calls never retry against shared credentials.
+
+Personal usage is recorded by model under a separate ledger scope. User and session caps apply across personal models. The shared allowance covers Twiggy-funded calls. Each personal key still goes through the same authentication, rate limits, cart constraints and approvals.
+
 The usage ledger takes a PostgreSQL advisory lock, checks application, user and session estimates, and reserves $0.00715 per call before dispatch. It reconciles reported tokens, retaining the reservation on ambiguous loss of usage. The current session ID tags usage without storing a raw bearer. At most four calls per turn include any read-only correction. SDK retries are disabled. A quota rejection leaves deterministic cart reads available. Public evaluation users can consume shared allowance. These application estimates do not control other API key use.
 
 See [testing](docs/TESTING.md) for isolated, direct MCP and live checks.

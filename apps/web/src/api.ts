@@ -1,3 +1,4 @@
+import {personalHeaders, type PersonalAI} from "../../personal";
 export type Prefs = {
   city: string;
   diet: string;
@@ -100,6 +101,11 @@ const errors: Record<string, string> = {
   ACCOUNT_CONFLICT: "An account with that email already exists.",
   UNAUTHENTICATED: "Your session expired. Please sign in again.",
   GENIE_BUDGET_REACHED: "Genie’s AI allowance is used up. Cart and checkout still work.",
+  KEY_IN_CHAT:"Use the API key button instead of pasting keys into chat.",
+  INVALID_PERSONAL_KEY:"Check your key in API key settings. OpenAI could not use it.",
+  INVALID_CHAT_MODEL:"Choose a supported chat model in API key settings.",
+  PERSONAL_MODEL_ACCESS:"Check project permissions or choose a different model in API key settings.",
+  PERSONAL_QUOTA:"Your OpenAI project reached its quota or rate limit.",
   OPENAI_KEY_MISSING: "The server needs an OpenAI key for recommendations.",
   OPENAI_REQUEST_FAILED: "Genie couldn’t reach the model. Please try again.",
   CART_CHANGED: "Your cart changed. Please review it again.",
@@ -117,13 +123,14 @@ export function problem(code: string) {
       (code ? code.toLowerCase().replaceAll("_", " ") : "Could not reach Twiggy. Check the server."),
   );
 }
-async function request(path: string, method: string, body?: unknown, signal?: AbortSignal) {
+async function request(path: string, method: string, body?: unknown, signal?: AbortSignal, ai?:PersonalAI) {
   const token = sessionStorage.getItem("twiggy.token");
   const res = await fetch("/api" + path, {
     method,
     signal: signal ?? AbortSignal.timeout(90000),
     redirect: "error",
     headers: {
+      ...(path==="/chat" && personalHeaders(ai)),
       ...(body !== undefined && { "Content-Type": "application/json" }),
       ...(token && { Authorization: "Bearer " + token }),
     },
@@ -147,8 +154,9 @@ export async function stream(
   body: unknown,
   signal: AbortSignal,
   onEvent: (name: string, value: unknown) => void,
+  ai?:PersonalAI,
 ) {
-  const res = await request(path, body ? "POST" : "GET", body, signal);
+  const res = await request(path, body ? "POST" : "GET", body, signal, ai);
   if (!res.body) throw new Error("No response stream");
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
