@@ -1,3 +1,4 @@
+import { speechRouter } from "./genie/transcribe.ts";
 import express, { type ErrorRequestHandler } from "express";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
@@ -138,6 +139,7 @@ export function createApp(db: Database, schedule?: (userId: string, orderId: str
     res.json(await readProfile(db, userId));
   });
 
+  app.use("/api/transcribe", auth, throttle(6), speechRouter(db,model));
   app.use("/api/chat", auth, throttle(20), chatRouter(db, model));
   app.use("/api", auth, commerceRoutes(db, schedule));
   const errors: ErrorRequestHandler = (error, _req, res, _next) => {
@@ -149,7 +151,7 @@ export function createApp(db: Database, schedule?: (userId: string, orderId: str
       })) });
     } else if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       res.status(409).json({ error: "ACCOUNT_CONFLICT" });
-    } else if (error.type === "entity.parse.failed" || error.type === "entity.too.large") {
+    } else if (error.type === "encoding.unsupported" || error.type === "entity.parse.failed" || error.type === "entity.too.large") {
       res.status(error.status).json({ error: "INVALID_BODY" });
     } else {
       console.error("Request failed", error.name, error.code);

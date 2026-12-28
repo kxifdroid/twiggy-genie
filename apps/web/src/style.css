@@ -804,3 +804,8 @@ select {
     display: none;
   }
 }
+.voiceTools select { max-width: min(160px, 100%); }
+@media (prefers-reduced-motion: no-preference) {
+  .composer .mic[aria-pressed="true"]:enabled { animation: recording 1.3s infinite; }
+  @keyframes recording { 50% { box-shadow: 0 0 0 6px #af321229; } }
+}

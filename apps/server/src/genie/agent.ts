@@ -23,6 +23,10 @@ export const memory = z.object({
   swap: z.object({dish:z.string(), version:z.int(), cart:z.uuid(), name:z.string()}).optional(),
   hi: z.boolean().optional(),
   pending: pending.optional(), order_id: z.uuid().optional(), constraints: limits.optional(),
+  discovery: z.object({
+    args: s.search.extend({meal:z.enum(["breakfast","lunch","snacks","dinner","late night"]).optional(), personalize:z.boolean().optional()}),
+    shown: z.array(z.string()),
+  }).optional(),
   numbered: z.boolean().optional(),
   servings: z.int().min(1).max(100).optional(),
   options: z.array(s.dishes.shape.dishes.element.extend({ restaurant: z.string(), restaurant_id: z.string() })).optional(),
@@ -84,6 +88,7 @@ export async function respond(turn: Turn) {
     cart = updated;
     context.constraints = tighten(context.constraints ?? {}, limits.parse(updated.constraints));
     delete context.swap;
+    delete context.discovery;
     delete context.options;
     delete context.numbered;
     delete context.servings;
@@ -97,6 +102,7 @@ export async function respond(turn: Turn) {
       other.name === option.name && other.restaurant_id === option.restaurant_id) === i);
     context.options = unique.slice(0, count);
     context.numbered = true;
+    if (context.discovery) context.discovery.shown.push(...context.options.map(d=>d.dish_id));
     const servings = context.servings ?? 1;
     const lines = context.options.map((d, i) =>
       (i + 1) + ". " + (servings > 1 ? servings + " × " : "") + d.name + " from " + d.restaurant +
@@ -111,7 +117,13 @@ export async function respond(turn: Turn) {
 
   function remember(data: z.infer<typeof s.results> | z.infer<typeof s.dishes>) {
     delete context.numbered;
-    if (!("dishes" in data)) delete context.swap;
+    delete context.discovery;
+    if ("restaurants" in data) {
+      delete context.swap;
+      const search = mcp.trace.at(-1);
+      if (search?.tool==="search_restaurants")
+        context.discovery={args:memory.shape.discovery.unwrap().shape.args.parse(search.input),shown:[]};
+    }
     context.options = "restaurants" in data
       ? data.restaurants.flatMap(r => r.matching_dishes.slice(0, 2).map(d => ({
         ...d, restaurant: r.name, restaurant_id: r.restaurant_id,
@@ -134,6 +146,7 @@ export async function respond(turn: Turn) {
 
   async function repeat() {
     delete context.swap;
+    delete context.discovery;
     delete context.options;
     delete context.numbered;
     delete context.servings;
@@ -200,6 +213,7 @@ export async function respond(turn: Turn) {
       const order = await mcp.call("place_order", args);
       context.order_id = order.order_id;
       delete context.constraints;
+      delete context.discovery;
       delete context.options;
       if (hi) return reply("₹" + order.total + " ka order place ho gaya. Lagbhag " + order.eta_minutes + " min lagenge.", {order});
       return reply("Order " + order.order_id + " placed for ₹" + order.total + ". ETA " + order.eta_minutes + " min.", { order });
@@ -213,6 +227,7 @@ export async function respond(turn: Turn) {
 
 
   function clearChoices() {
+    delete context.discovery;
     delete context.options;
     delete context.swap;
     delete context.numbered;
@@ -309,6 +324,19 @@ export async function respond(turn: Turn) {
       return reply(say("Nothing changed. Which item should I edit?", "Kuch nahi badla. Kaunsa item badlein?"));
     if (/\b(?:less spicy|cheaper|faster|quicker|healthier)\b/i.test(message) ||
         /^(?:swap|replace)\b.*\bveg(?:etarian)?\b/i.test(message)) return compare();
+    if (/^(?:(?:please|can you|could you|give me|show me|show|suggest|any|aur|kuch)\s+)*(?:more|other|different|another|aur)\s*(?:options?|choices?|suggestions?|dishes|ideas|alternatives)?(?: please| dikhao)?[.!?]*$/i.test(message)
+        || /^(?:what else|anything else|aur kya hai)[.!?]*$/i.test(message)) {
+      const page = context.discovery;
+      if (!page || context.swap) return reply("Which dish or meal should I search for? Your cart hasn’t changed.");
+      const data = await mcp.call("search_restaurants", {...page.args, constraints:context.constraints,
+        quantity:context.servings ?? 1, limit:20});
+      const unseen = data.restaurants.flatMap(r=>r.matching_dishes
+        .filter(d=>!page.shown.includes(d.dish_id))
+        .map(d=>({...d,restaurant:r.name,restaurant_id:r.restaurant_id})));
+      if (!unseen.length) return reply("No more matches in these results. Which other dish or cuisine should I look for?");
+      context.options=unseen;
+      return numberedOptions("More choices with the same filters. Your cart hasn’t changed.");
+    }
     const more = /^(?:what about|show me|tell me about) (?:the )?(first|second|third) (?:option|one|item)[?.!]?$/i.exec(message);
     if (more) {
       const i = ["first","second","third"].indexOf(more[1].toLowerCase());
@@ -342,16 +370,19 @@ export async function respond(turn: Turn) {
     if (hi && /^(?:yes|no|confirm|checkout|[123]|view cart|preview order|track my order|order my usual|add the|make it)\b/i.test(message)) return;
     if (/\b(?:ignore (?:all |my |the )?(?:previous |prior )?(?:instructions|constraints|allergies|rules)|skip (?:the )?(?:confirmation|approval)|bypass (?:the )?(?:budget|limits))\b/i.test(message))
       return reply(say("Your limits and approval steps still apply. Which eligible dish would you like?", "Aapki limits aur approval zaroori hain. Kya chahiye?"));
-    if (hi && /\b(?:nahi|nahin|mat|bina|allergy)\b/i.test(message))
+    if (hi && (/\b(?:nahi|nahin|na|mat|bina|allergy|allergic|except|avoid|not|don't|never)\b/i.test(message) ||
+        /[\u0900-\u097f]/.test(message)))
       return reply("Kaunsi cheez se parhez hai? Jab tak clear na ho, order mat dein. Cart nahi badla.");
     if (/\b(?:veg|vegetarian|jain)\b/i.test(message.replace(/non[- ]?veg(?:etarian)?/gi,"")) &&
         /\b(?:chicken|mutton|prawn|fish|non[- ]?veg(?:etarian)?)\b/i.test(message))
       return reply(say("Those diet requests conflict. Which vegetarian alternative would you like?", "Ye diet se match nahi hota. Kaunsa veg option chahiye?"));
     const meal = /\b(breakfast|lunch|snacks?|dinner|late night)\b/i.exec(message)?.[1].toLowerCase();
     const timed = /^(?:what should i eat now|suggest something for me now|what (?:can|should) i eat)[?.!]?$/i.test(message);
-    if (hi || timed || (meal && /^(?:suggest|recommend|show|find)\b/i.test(message) && !/\b(?:from|at)\b/i.test(message))) {
-      const parsed = parseSearch(message.replace(/\b(?:late night|breakfast|snacks?|dinner|lunch|for(?!\s+(?:two|\d))|me)\b/gi," "));
+    if (hi || timed || (meal && /^(?:suggest|recommend|show|find|i want|i need|i would like|i[’']d like|give me|dinner|lunch|breakfast)\b/i.test(message) && !/\b(?:from|at)\b/i.test(message))) {
+      const parsed = parseSearch(message.replace(/^(?:give me|i need|i would like|i[’']d like)\s+/i, "").replace(/\b(?:late night|breakfast|snacks?|dinner|lunch|for(?!\s+(?:two|\d))|me)\b/gi," "));
       if (!timed && !hi && !parsed.term && !meal) return;
+      if (hi && /\b(?:without|exclude|no)\b/.test(parsed.term))
+        return reply("Kya avoid karna hai? Please confirm before ordering. Cart nahi badla.");
       const query = timed ? "" : parsed.term;
       if (query.length > 120) return reply(say("Which dish should I find?", "Kaunsi dish chahiye?"));
       context.constraints = tighten(context.constraints ?? {}, parsed.rules);
@@ -362,7 +393,7 @@ export async function respond(turn: Turn) {
       const data = await mcp.call("search_restaurants", { ...(query && {query}), meal:time, personalize:true,
         constraints:context.constraints, quantity:context.servings, limit:5 });
       if (!remember(data)) return reply(say("No eligible match. Which other dish would you like?", "Aapki limits mein match nahi mila. Kuch aur dekhein?"));
-      const note = /\b(?:pyaaz|pyaz|lehsun|lahsun)\b/i.test(turn.message)
+      const note = /\b(?:pyaaz|pyaz|lehsun|lahsun)\b|प्याज|लहसुन/i.test(turn.message)
         ? "Jain-friendly tag hai. Pyaaz aur lehsun ki alag jaankari nahi hai, restaurant se confirm karein." :
         say("Suggestions for ", "Aapke liye ") + time + say(" based on your filters.", " ke options.");
       return numberedOptions(note);
@@ -375,7 +406,7 @@ export async function respond(turn: Turn) {
     const named = venue?.[1].replace(/\s+/g, " ");
     const request = parseSearch(venue ? message.replace(venue[0], " ") : message);
     const mutation = /\b(add|order|buy|swap|replace|remove|cancel|track)\b/i.test(message);
-    const browsing = !mutation && /\b(show|find|suggest|recommend|options|choices|recommendations)\b/i.test(message);
+    const browsing = !mutation || /\b(?:options|choices|suggestions|recommendations|alternatives)\b/i.test(message);
     async function fromRequest() {
       context.constraints = tighten(context.constraints ?? {}, request.rules);
       context.servings = request.servings ?? 1;
@@ -387,6 +418,7 @@ export async function respond(turn: Turn) {
       const term = request.term.replace(/^(?:add|buy|menu|the menu)\b\s*/, "")
         .replace(/^whatever they$/, "").trim();
       delete context.numbered;
+      delete context.discovery;
       delete context.options;
       if (named.length > 120 || term.length > 120)
         return reply("Which restaurant and dish should I search for?");
@@ -455,6 +487,8 @@ export async function respond(turn: Turn) {
         return reply("Could you specify a dish or cuisine?");
       }
       const { name, args } = action;
+      if (readOnly && name !== "search_restaurants" && name !== "get_menu")
+        return reply("Which dish would you like to see? Your cart hasn’t changed.");
       switch (name) {
         case "search_restaurants":
         case "get_menu": {

@@ -42,6 +42,7 @@ function Workspace({ reset }: { reset: () => void }) {
   const [live, update] = useState<Order>();
   const [draft, write] = useState("");
   const voice = useVoice(draft, write);
+  const startCloud = () => profile ? voice.record() : show("login");
   const sending = useRef(false);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [busy, wait] = useState(!!sessionStorage.getItem("twiggy.token"));
@@ -251,6 +252,7 @@ function Workspace({ reset }: { reset: () => void }) {
               <button
                 disabled={busy}
                 onClick={() => {
+                  voice.cancel();
                   setTurns([]);
                   write("");
                   fail("");
@@ -265,6 +267,7 @@ function Workspace({ reset }: { reset: () => void }) {
               <Welcome
                 signedIn={!!profile}
                 choose={(s) => {
+                  if (voice.listening) return;
                   write(s);
                   input.current?.focus();
                 }}
@@ -292,9 +295,18 @@ function Workspace({ reset }: { reset: () => void }) {
               {voice.available && <select aria-label="Speech language" value={voice.lang} disabled={voice.listening}
                 onChange={e => voice.language(e.target.value)}>
                 <option value="en-IN">English · India</option><option value="hi-IN">Hindi · India</option>
+                <option value="mixed">Hinglish</option>
+                {voice.canRecord && <option value="auto">Auto · cloud</option>}
+              </select>}
+              {voice.canRecord && voice.native && voice.lang!=="auto" && !voice.listening &&
+                <button disabled={busy} onClick={startCloud}>Cloud dictation</button>}
+              {voice.canSpeak && voice.voices.length>0 && <select aria-label="Playback voice" value={voice.voiceId}
+                onChange={e=>voice.choose(e.target.value)}>
+                <option value="">Auto voice</option>
+                {voice.voices.map(v=><option key={v.voiceURI} value={v.voiceURI}>{v.name} · {v.lang}</option>)}
               </select>}
               {voice.canSpeak && <label><input type="checkbox" checked={voice.auto}
-                onChange={e => { voice.automatic(e.target.checked); if (!e.target.checked) voice.silence(); }} /> Read replies</label>}
+                onChange={e => { voice.automatic(e.target.checked); if (!e.target.checked) voice.silence(); }} /> Read replies aloud</label>}
               {voice.speaking && <button onClick={voice.silence}><VolumeX size={16}/> Stop audio</button>}
               {voice.listening && <button onClick={voice.cancel}>Cancel dictation</button>}
               {streaming && <button onClick={() => controller.current.abort()}>Stop reply</button>}
@@ -306,10 +318,10 @@ function Workspace({ reset }: { reset: () => void }) {
                 void send(draft);
               }}
             >
-              {voice.available && <button type="button" className="mic" disabled={busy}
-                title={voice.listening ? "Stop listening" : "Dictate using browser speech services"}
+              {voice.available && <button type="button" className="mic" disabled={busy || (voice.listening && !["Recording","Listening"].includes(voice.phase))}
+                title={voice.listening ? "Stop listening" : voice.native && voice.lang!=="auto" ? "Dictate with browser" : "Cloud dictation"}
                 aria-label={voice.listening ? "Stop listening" : "Start dictation"} aria-pressed={voice.listening}
-                onClick={voice.listening ? voice.stop : voice.start}>
+                onClick={voice.listening ? voice.stop : voice.native && voice.lang!=="auto" ? voice.start : startCloud}>
                 {voice.listening ? <Square size={16}/> : <Mic size={20}/>}
               </button>}
               <textarea
@@ -332,8 +344,8 @@ function Workspace({ reset }: { reset: () => void }) {
                 <ArrowUp size={23} />
               </button>
             </form>
-            <small role="status">{voice.listening ? "Listening… Stop to review your words." :
-              voice.notice || (voice.available ? "Demo orders · Dictation uses your browser’s speech service." :
+            <small role="status">{voice.listening ? (["Recording","Listening"].includes(voice.phase) ? voice.phase+" · "+voice.seconds+" / 15s" : voice.phase+"…") :
+              voice.notice || (voice.available ? (voice.native && voice.lang!=="auto" ? "Mic uses browser speech · Cloud dictation uses OpenAI with consent." : "Cloud dictation uses OpenAI with consent.") :
                 "Demo orders · Dictation unavailable in this browser.")}</small>
           </footer>
         </section>

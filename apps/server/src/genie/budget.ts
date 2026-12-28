@@ -7,46 +7,66 @@ export const estimate = (input: number, output: number) => (input * 20 + output 
 export const outputLimit = 600;
 export const inputReserve = 32_000;
 const ledger = "genie:" + modelId;
+export const speechModel = "gpt-4o-mini-transcribe";
+const speechLedger = "genie:" + speechModel;
+// Conservatively count the short text prompt at the audio rate too.
+function costOf(name: string | null, input: number, output: number) {
+  if (name === speechLedger) return (3 * input + 5 * output) / 1_000_000;
+  return name === previousLedger ? (input + 8 * output) / 4_000_000 : estimate(input, output);
+}
 const previousLedger = "genie:gpt-5-mini";
 export type Usage = { input_tokens: number; output_tokens: number; model_calls: number; estimated_usd: number };
 
 export async function metered<T extends { input: number; output: number }>(
-  db: Database, conversationId: string, usage: Usage, call: () => Promise<T>,
+  db: Database, conversationId: string | null, usage: Usage, call: () => Promise<T>,
   session?: Pick<Express.Locals["session"], "id" | "userId">,
+  recordingId?: string,
 ): Promise<T> {
+  const toolName = recordingId ? speechLedger : ledger;
+  const inputTokens = recordingId ? 1000 : inputReserve;
+  const outputTokens = recordingId ? 2000 : outputLimit;
+  const reserved = costOf(toolName, inputTokens, outputTokens);
   const cap = Number(process.env.GENIE_BUDGET_USD ?? 1);
   // Reserve before dispatch. Concurrent users share the same application allowance.
   const entry = await db.$transaction(async tx => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(72816302)`;
     const totals = await tx.message.groupBy({
-      by: ["toolName"], where: { toolName: { in: [ledger, previousLedger] } },
+      by: ["toolName"], where: { toolName: { in: [ledger, previousLedger, speechLedger] } },
       _sum: { inputTokens: true, outputTokens: true },
     });
     const spent = totals.reduce((sum, { toolName, _sum }) => {
       const input = _sum.inputTokens ?? 0, output = _sum.outputTokens ?? 0;
-      return sum + (toolName === previousLedger ? (input + 8 * output) / 4_000_000 : estimate(input, output));
+      return sum + costOf(toolName, input, output);
     }, 0);
-    if (!Number.isFinite(cap) || spent + estimate(inputReserve, outputLimit) > cap)
+    if (!Number.isFinite(cap) || spent + reserved > cap)
       throw new CommerceError("GENIE_BUDGET_REACHED", 429);
     if (session) {
       const personal = await tx.message.groupBy({
-        by:["toolCallId"], where:{ toolName:ledger, conversation:{ userId:session.userId } },
+        by:["toolName","toolCallId"], where:{ toolName:{in:[ledger,speechLedger]}, conversation:{ userId:session.userId } },
         _sum:{ inputTokens:true, outputTokens:true },
       });
       let userCost = 0, sessionCost = 0;
       for (const row of personal) {
-        const cost = estimate(row._sum.inputTokens ?? 0, row._sum.outputTokens ?? 0);
+        const cost = costOf(row.toolName, row._sum.inputTokens ?? 0, row._sum.outputTokens ?? 0);
         userCost += cost;
         if (row.toolCallId === session.id) sessionCost += cost;
       }
-      const reserved = estimate(inputReserve, outputLimit);
+
       if (!(userCost + reserved <= Number(process.env.GENIE_USER_USD ?? 0.05)) ||
           !(sessionCost + reserved <= Number(process.env.GENIE_SESSION_USD ?? 0.025)))
         throw new CommerceError("PERSONAL_BUDGET_REACHED", 429);
     }
+    if (recordingId && session) {
+      if (await tx.message.findFirst({where:{toolName, toolCallId:session.id,
+        toolInput:{path:["recordingId"],equals:recordingId}},select:{id:true}}))
+        throw new CommerceError("DUPLICATE_RECORDING",409);
+      conversationId = (await tx.conversation.create({data:{userId:session.userId},select:{id:true}})).id;
+    }
+    if (!conversationId) throw new Error("Missing usage owner");
     return tx.message.create({ data: {
-      conversationId, role: "TOOL", toolName: ledger, toolCallId: session?.id, content: "Usage reserved",
-      inputTokens: inputReserve, outputTokens: outputLimit,
+      ...(recordingId && {toolInput:{recordingId}}),
+      conversationId, role: "TOOL", toolName, toolCallId: session?.id, content: "Usage reserved",
+      inputTokens, outputTokens,
     } });
   });
   // If the provider disconnects without usage, the full reservation stays charged locally.
@@ -65,6 +85,6 @@ export async function metered<T extends { input: number; output: number }>(
   usage.model_calls++;
   usage.input_tokens += result.input;
   usage.output_tokens += result.output;
-  usage.estimated_usd = estimate(usage.input_tokens, usage.output_tokens);
+  usage.estimated_usd = costOf(toolName, usage.input_tokens, usage.output_tokens);
   return result;
 }

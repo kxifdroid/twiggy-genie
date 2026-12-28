@@ -25,7 +25,11 @@ Choose **Sign in → Try as guest**. Use Bengaluru, veg, peanut allergy, ₹500.
 | “Mera order kaha tak pahucha?” | Check progress. Live events also arrive automatically. |
 | “Order my usual” | After delivery, restore an eligible previous basket into an empty cart. Approve again to place it. |
 
-**Speech.** On HTTPS or localhost choose English (India) or Hindi (India), start the microphone, speak, stop and review the editable draft before sending. Cancel to discard dictation. Use the speaker on a reply, **Read replies** or **Stop audio**. Support and recognition quality vary by browser. Browser services may process audio remotely. Use typing if speech is unavailable. Hinglish recognizes common expressions. Some replies remain in English.
+**Speech.** On HTTPS or localhost, select English, Hindi or Hinglish and tap the mic for browser recognition where available. If the service fails (including in Brave), sign in or try as guest and choose **Cloud dictation**. **Auto · cloud** detects the language. Each cloud clip needs consent before recording. Stop or 15 seconds triggers upload to OpenAI via Twiggy. Cancel before stopping to discard. Check the editable draft, especially allergies, negations and amounts. Send manually. Use **Auto voice** or choose an installed playback voice. [Browser testing and privacy](docs/TESTING.md#voice-and-hinglish).
+
+**Browsing.** “I want dinner under 500” lists up to three choices. “Give me more options” refreshes that search with the same filters and skips previously shown dishes. Neither request adds anything. Select a numbered dish to add it. **Read replies aloud** plays new responses through your browser automatically while checked.
+
+**Delhi regression.** “hello bhai Kuchh spicy dikhao 300 ke andar” now searches with spice ≥4 and total ≤₹300. Known greeting and filler variants are removed before discovery. Named dishes, profile restrictions and active cart constraints still apply.
 
 **Recommendations.** “What should I eat now?” uses Indian time. Breakfast starts at 05:00, lunch at 11:00, snacks at 16:00, dinner at 19:00 and late night at 23:00. Dish names and the last 30 delivered orders influence ranking after eligibility checks. “Healthier” is a name-based suggestion because nutrition data is unavailable. Optional weather uses public city centres and falls back to meal ranking. It is off by default. Enable only for eligible use under [Open-Meteo’s terms](https://open-meteo.com/en/terms). Weather data by [Open-Meteo](https://open-meteo.com/).
 
@@ -56,7 +60,7 @@ Node 24, Express, React/Vite, TypeScript, Prisma 7, Neon PostgreSQL, the officia
 | M5 · Guardrails | Shared server checks, description exclusion, hard limits and extra approval above ₹2,000 |
 | M6 · Evaluation | 40 original intents, plus 15 independent direct MCP checks |
 | G1–G3 | Streamed responses and traces, delivered-order memory and SSE tracking |
-| Bonus | Browser speech in/out, Hinglish, meal suggestions and optional weather. Group ordering is outside this release. |
+| Bonus | Browser speech, consent-based cloud transcription, Hinglish, meal suggestions and optional weather. Group ordering is outside this release. |
 
 ## Get a test token and connect
 
@@ -90,6 +94,8 @@ These are abbreviated `structuredContent.data` excerpts. Replace placeholders wi
 Search is read-only. Repeat constraints on the cart write. Profile restrictions always apply. The saved budget needs explicit `accept_budget_override` if exceeded. A hard cart limit rejects an overrun. An edit invalidates the preview. Above ₹2,000 expect `EXTRA_CONFIRMATION_REQUIRED` and collect a second approval before resending with `extra_confirmation_id`. See the [full flow](docs/API.md).
 
 ## Evaluation
+
+Phase 17 adds [speech and Delhi regression tests](tests/voice.test.ts). The results below are the preceding measured baseline. The newer scripted run is recorded in [testing](docs/TESTING.md#voice-and-hinglish).
 
 On 27 December 2026, [application revision 3aedea9](https://github.com/kxifdroid/twiggy-genie/commit/3aedea9) ran all 40 original intents. Regrading the recorded live turns reproduced every verdict.
 
@@ -151,7 +157,7 @@ Copy [.env.example](.env.example) locally. Never expose credentials to Vite or c
 | Variable | Purpose |
 | --- | --- |
 | `DATABASE_URL`, `DIRECT_URL` | Pooled application and direct migration/seed connections to the same database |
-| `OPENAI_API_KEY` | Server-only key for model-backed chat |
+| `OPENAI_API_KEY` | Server-only key for model-backed chat and cloud dictation |
 | `GENIE_BUDGET_USD` | Cumulative database allowance, default $1, Render blueprint $0.25. Zero disables paid dispatch. |
 | `GENIE_USER_USD`, `GENIE_SESSION_USD` | Cumulative user and session estimates, defaults $0.05 and $0.025 |
 | `GENIE_WEATHER` | Optional `true` for weather ranking |

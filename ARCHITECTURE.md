@@ -61,7 +61,11 @@ The diagram shows the Genie interaction. Declining clears the pending action in 
 
 The latest 30 delivered orders supply frequency and recency. An owned repeat resolves the whole combination into an empty cart or fails atomically. Current restrictions and saved order limits apply. Meal windows use Asia/Kolkata. Optional [Open-Meteo](https://open-meteo.com/) uses static city centres, a 15-minute cache and a 1.2-second timeout. Disabled or unavailable weather leaves meal ranking usable.
 
-Speech recognition and synthesis use browser APIs. The browser may contact its vendor. The app sends reviewed text to the normal chat route. Text fallback keeps every checkout check intact. Hinglish is rule-based and does not guarantee arbitrary language coverage.
+Native recognition and playback use browser services, which may process audio remotely. The optional cloud path requires an authenticated session and a fresh consent dialog. A same-origin AudioWorklet captures mono input. The page downsamples it to PCM16 WAV at 16 kHz. Stop or a 15-second cutoff uploads once. Cancellation aborts capture or the pending request. Audio already sent may still be processed.
+
+POST /api/transcribe accepts only canonical WAV (0.25–15 seconds, up to 480,044 bytes), a consent header and a recording UUID. Under the common budget lock the server checks replay for that session and reserves $0.013 against all three allowances. A dedicated conversation holds metering metadata with the recording ID. Neither audio nor transcript is stored by this endpoint. Input tokens are conservatively costed at $3 per million, output at $5. Missing usage retains the reservation. Per-IP rate limit is six requests per minute. No automatic retry.
+
+The endpoint returns text and usage only. Users edit and send a normal chat message separately. Only that action invokes the agent. Supported Hinglish and Devanagari expressions normalize before discovery. Unrecognized restrictions can require clarification. Browser accuracy varies. No speech service can guarantee that a spoken negation was transcribed.
 
 ## Delivery and recovery
 

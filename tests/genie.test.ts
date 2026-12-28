@@ -105,12 +105,14 @@ test("Genie uses the real AI SDK and MCP transport with a simulated OpenAI strea
   assert.equal((await post("chat", { message: "hello" })).status, 401);
   assert.match((await chat("make it two")).reply, /Which dish/);
   assert.equal((await post("chat", { message: "yes", conversation_id }, await account())).status, 404);
-  steps.push(["search_restaurants", { query: "Fruit Custard", constraints: { max_total: 300 } }],
-    "Fruit Custard for ₹148. Add it?");
+  steps.push(["search_restaurants", { query: "Fruit Custard", constraints: { max_total: 300 } }]);
   const response = await post("chat", { conversation_id, stream: true, message: "I want a custard under 300" }, token);
   const stream = await response.text();
   for (const event of ["conversation", "tool_start", "tool_result", "text", "done"]) assert.ok(stream.includes("event: " + event), stream);
   assert.ok(!stream.includes(token));
+  assert.equal(requests.length, 1);
+  assert.ok(!requests[0].includes("add_to_cart"));
+  assert.ok(!stream.includes("preview_order"));
   steps.push(["add_to_cart", { dish_id: "D0153" }]);
   const add = await chat("Add one fruit custard");
   assert.equal(add.preview.total, 148);

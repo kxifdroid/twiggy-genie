@@ -72,3 +72,14 @@ The JSON report in `eval/results/` includes per-case responses, tool summaries, 
 - Try voice input on HTTPS. Deny permission once, then enable it intentionally. Check that cancelling sends nothing and editing the transcript changes the submitted text. Try read-aloud and Stop audio. Check text entry on a browser without recognition.
 - Review an order, edit a line and try the old confirmation. Expect rejection. Preview again and approve the new total. Disconnect and reconnect tracking during the 90-second simulation.
 - Check a narrow viewport, keyboard access and a fresh guest account. For a reproducible conversation see the [walkthrough](WALKTHROUGH.md).
+
+## Voice and Hinglish
+
+Phase 17 scripted run on 28 December 2026 scored 34/40, six catalogue blocks, zero detected violations, 1.88 mean tool calls, 442 ms mean and 1,232 ms p95 per intent. No provider charges. Local report `scripted-2026-12-28T15-42-02-345Z.json`. Run `node --import tsx --test tests/voice.test.ts` for isolated tests with a mocked transcription provider.
+
+1. Open the HTTPS app in Chrome or Brave. Choose guest, Delhi, vegetarian, peanut allergy and ₹500. Try the browser mic first. A browser can expose the API even when its recognition service fails.
+2. Select **Cloud dictation** or select **Auto · cloud** and use the mic. On browsers without native speech the mic offers cloud directly. HTTPS, AudioWorklet, microphone access and an authenticated session are required. Firefox, Safari and Edge support depends on the browser version and device. Type if unavailable.
+3. Decline consent once, then try a recording and cancel before Stop. Neither action should upload. With consent, say “Hello bhai Kuchh spicy dikhao 300 ke andar”. Stop or wait 15 seconds. Check the draft, correct it and send manually. Expect spicy options within the cap. Verify “Chicken nahi chahiye” asks for clarification. Test “Pehla wala add karo” and verify no order before explicit approval.
+4. Test English, Hindi, Hinglish, a denied microphone and playback using an installed voice. Recognition and voice quality require physical tests. Native speech may contact your browser vendor. Cloud sends the clip via Twiggy to OpenAI. Cancelling during processing cannot recall an upload. Twiggy does not save audio. Submitted chat messages follow normal chat storage.
+
+The authenticated endpoint accepts raw PCM WAV with `X-Voice-Consent: yes` and a unique `X-Recording-Id` UUID. For language use `/api/transcribe?language=mixed` or en-IN, hi-IN or auto. See [metering](../ARCHITECTURE.md#personalization-and-speech). Replace [GPT-4o mini Transcribe](https://developers.openai.com/api/docs/models/gpt-4o-mini-transcribe) before its [scheduled shutdown on 26 February 2027](https://developers.openai.com/api/docs/deprecations). Recheck provider response fields and rates when migrating.
