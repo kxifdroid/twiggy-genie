@@ -13,7 +13,7 @@ import Markdown from "react-markdown";
 import { Volume2 } from "lucide-react";
 import { mealAt } from "../../meal";
 import { Genie } from "./art";
-import { money, type Turn, type Cart, type Order } from "./api";
+import { money, type Turn, type Cart, type Order, type Selection } from "./api";
 
 const ideas = [
   ["Spicy biryani", "Find me a spicy biryani"],
@@ -67,6 +67,7 @@ const label = (name: string) => labels[name] || name.replaceAll("_", " ");
 export function Exchange({
   turn: t,
   active,
+  blocked,
   loading,
   read,
   cart,
@@ -76,10 +77,11 @@ export function Exchange({
 }: {
   turn: Turn;
   active: boolean;
+  blocked: boolean;
   loading: boolean;
   read?: (s: string) => void;
   cart: Cart;
-  send: (s: string) => void;
+  send: (s: string, selection?:Selection) => void;
   live?: Order;
   track: (id: string) => void;
 }) {
@@ -140,12 +142,15 @@ export function Exchange({
                 {!!d.allergens.length && <small>Contains {d.allergens.join(", ")}</small>}
                 {d.preference && <small className="memory">{d.preference}</small>}
               </div>
-              {active && (
+              {(active || (!t.swap && t.result_id)) && (
                 <button
                   className="secondary"
-                  onClick={() =>
-                    send("Add the " + (["first", "second", "third"][i] || String(i + 1)) + " one.")
-                  }
+                  disabled={blocked}
+                  aria-label={(t.swap ? "Replace with " : "Add ")+d.name+" from "+d.restaurant}
+                  onClick={() => t.result_id && !t.swap
+                    ? send("Add "+(t.servings ?? 1)+" × "+d.name+" from "+d.restaurant+".",
+                      {result_id:t.result_id,dish_id:d.dish_id})
+                    : send("Add the " + (["first", "second", "third"][i] || String(i + 1)) + " one.")}
                 >
                   <Plus size={15} /> {t.swap ? "Replace" : "Add"}
                 </button>

@@ -32,6 +32,8 @@ The [Prisma schema](prisma/schema.prisma) connects user accounts to sessions, ad
 4. For substitutions, query the current restaurant with `replacing_dish_id`. Price the proposed basket after subtracting the replaced line. Compare against the original and bind options to the cart revision. A stale selection requires new choices. An atomic update preserves other lines.
 5. Show the resulting preview and wait for approval. No, an intervening request, expiry or an invalidated snapshot stops that approval path.
 
+The assistant message ID identifies a numbered recommendation list. The server stores its dish IDs, servings and constraints in the message’s JSON metadata. A card click includes the result ID and dish ID. The server checks the account, conversation and list membership, combines original and current restrictions, checks for duplicate lines and passes the current cart version to MCP. It never replays an old checkout or swap. Older messages that predate the metadata need a fresh search.
+
 ## Cart and checkout invariants
 
 REST and MCP share [commerce services](apps/server/src/commerce). Discovery filters city, store status, dietary compatibility, allergens, spice, quantity, price and ETA. Travel uses straight-line distance at 20 km/h plus the longest preparation time. A normalized keyword retry searches the eligible set. Ranking cannot restore excluded dishes.

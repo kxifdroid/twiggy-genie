@@ -14,7 +14,7 @@ The free service can take about a minute to wake. Open health before a demo. [Se
 
 ## Try Genie
 
-**Optional personal API key.** Open **API key** beside **My orders**, enter a restricted OpenAI project key and choose GPT-5.4 nano or GPT-5.4 mini. **Use my key** changes the current tab only. Open **My key** to change the model or remove the key. Refreshing or signing out also clears it. Key access is checked on the first provider call. Simple requests can run without a provider.
+**Optional personal API key.** Open **Bring your own API key (BYOK)** beside **My orders**. Enter a restricted OpenAI project key and choose GPT-5.4 nano, GPT-5 mini, GPT-5.4 mini, GPT-5.2 or GPT-5.4. Availability depends on your project. Larger models can reach the session allowance sooner. **Use my key** changes the current tab only. Open **BYOK** to change the model or remove the key. Refreshing or signing out also clears it. Key access is checked on the first provider call. Simple requests can run without a provider.
 
 Only use this on a device and deployment you trust. The browser passes the key over HTTPS to Twiggy on chat and cloud transcription requests. The server uses it to authenticate to OpenAI. The app does not persist the key. Ordinary chat history, transcripts you send and usage accounting still apply. The key owner pays for calls, including separately approved cloud dictation. Removing a key does not revoke it at OpenAI or undo charges. Review [OpenAI key safety](https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety).
 
@@ -31,7 +31,7 @@ Choose **Sign in → Try as guest**. Use Bengaluru, veg, peanut allergy, ₹500.
 
 **Speech.** On HTTPS or localhost, select English, Hindi or Hinglish and tap the mic for browser recognition where available. If the service fails (including in Brave), sign in or try as guest and choose **Cloud dictation**. **Auto · cloud** detects the language. Each cloud clip needs consent before recording. Stop or 15 seconds triggers upload to OpenAI via Twiggy. Cancel before stopping to discard. Check the editable draft, especially allergies, negations and amounts. Send manually. Use **Auto voice** or choose an installed playback voice. [Browser testing and privacy](docs/TESTING.md#voice-and-hinglish).
 
-**Browsing.** “I want dinner under 500” lists up to three choices. “Give me more options” refreshes that search with the same filters and skips previously shown dishes. Neither request adds anything. Select a numbered dish to add it. **Read replies aloud** plays new responses through your browser automatically while checked.
+**Browsing.** “I want dinner under 500” lists up to three choices. “Give me more options” refreshes that search with the same filters and skips previously shown dishes. Neither request adds anything. Select a numbered dish to add it. You can scroll back and use **Add** on a previous recommendation. The server checks the original dish and quantity against current restrictions and returns a fresh review. Typed numbers refer to the latest list. **Read replies aloud** plays new responses through your browser automatically while checked.
 
 **Delhi regression.** “hello bhai Kuchh spicy dikhao 300 ke andar” now searches with spice ≥4 and total ≤₹300. Known greeting and filler variants are removed before discovery. Named dishes, profile restrictions and active cart constraints still apply.
 

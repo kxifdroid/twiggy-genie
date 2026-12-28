@@ -423,7 +423,8 @@ test("personal chat keys are request-scoped, priced separately and never persist
     }
     const personal=bearer==="Bearer "+key;
     if(!personal) assert.equal(bearer,"Bearer shared-test");
-    assert.equal(payload.model,personal?"gpt-5.4-mini":"gpt-5.4-nano");
+    if(!personal) assert.equal(payload.model,"gpt-5.4-nano");
+    assert.equal(payload.reasoning_effort,payload.model==="gpt-5-mini"?"minimal":"none");
     calls.push(payload.model);
     return modelResponse(payload.model,"Which noodles do you prefer?");
   }}).listen(0,"127.0.0.1");
@@ -450,6 +451,11 @@ test("personal chat keys are request-scoped, priced separately and never persist
   assert.equal((await send(rejected,"gpt-5.4-mini")).error,"INVALID_PERSONAL_KEY");
   assert.equal((await send()).usage.estimated_usd,estimate(200,50));
   assert.deepEqual(calls,["gpt-5.4-mini","rejected","gpt-5.4-nano"]);
+  for(const [id,cost] of Object.entries({"gpt-5-mini":.00015,"gpt-5.2":.00105,"gpt-5.4":.00125})){
+    const result=await send(key,id);
+    assert.equal(result.usage.estimated_usd,cost);
+    assert.equal(calls.at(-1),id);
+  }
   const saved=JSON.stringify(await db.conversation.findMany({include:{messages:true}}));
   assert(!saved.includes(key)&&!saved.includes(rejected));
 });

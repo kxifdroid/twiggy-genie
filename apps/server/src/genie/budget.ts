@@ -9,10 +9,20 @@ export const outputLimit = 600;
 export const inputReserve = 32_000;
 const ledger = "genie:" + modelId;
 export const speechModel = "gpt-4o-mini-transcribe";
+const rates: Record<ChatModel,[number,number]> = {
+  "gpt-5.4-nano":[0.20,1.25], "gpt-5-mini":[0.25,2], "gpt-5.4-mini":[0.75,4.5],
+  "gpt-5.2":[1.75,14], "gpt-5.4":[2.50,15],
+};
 const speechLedger = "genie:" + speechModel;
 // Conservatively count the short text prompt at the audio rate too.
 function costOf(name: string | null, input: number, output: number) {
-  if(name==="personal:gpt-5.4-mini") return (.75*input + 4.5*output)/1_000_000;
+  if (name?.startsWith("personal:")) {
+    const model = chatModels.find(id => name === "personal:" + id);
+    if (model) {
+      const [prompt, completion] = rates[model];
+      return (prompt * input + completion * output) / 1_000_000;
+    }
+  }
   if (name === speechLedger || name==="personal:"+speechModel) return (3 * input + 5 * output) / 1_000_000;
   return name === previousLedger ? (input + 8 * output) / 4_000_000 : estimate(input, output);
 }

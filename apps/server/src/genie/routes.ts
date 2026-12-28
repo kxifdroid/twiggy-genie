@@ -1,4 +1,5 @@
 import { requestAI } from "./personal.ts";
+import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
 import type { Database } from "../db.ts";
@@ -11,6 +12,7 @@ import { Prisma } from "../../../../generated/prisma/client.ts";
 const input = z.strictObject({
   message: z.string().trim().min(1).max(1000),
   conversation_id: z.uuid().optional(),
+  selection: z.strictObject({result_id:z.uuid(),dish_id:z.string().regex(/^D\d{4}$/)}).optional(),
   stream: z.boolean().default(false),
 });
 
@@ -18,7 +20,8 @@ export function chatRouter(db: Database, options: ModelOptions = {}) {
   const router = Router();
   const busy = new Set<string>();
   router.post("/", async (req, res) => {
-    const { message, conversation_id, stream } = input.parse(req.body);
+    const { message, conversation_id, stream, selection } = input.parse(req.body);
+    if (selection && !conversation_id) throw new CommerceError("INVALID_INPUT",400);
     const ai = requestAI(req,options);
     if (/\bsk-[\w-]{20,}/.test(message)) throw new CommerceError("KEY_IN_CHAT",400);
     const { userId } = res.locals.session;
@@ -58,17 +61,21 @@ export function chatRouter(db: Database, options: ModelOptions = {}) {
       }
       const usage = { input_tokens: 0, output_tokens: 0, estimated_usd: 0, model_calls: 0 };
       stage = "respond";
-      const answer = await respond({ db, userId, session:res.locals.session, conversationId: id, message, context, signal, mcp, options:ai, usage, emit });
+      const answer = await respond({ db, userId, session:res.locals.session, conversationId: id, message, selection, context, signal, mcp, options:ai, usage, emit });
+      // Only issued recommendation cards are selectable. Never trust client quantities or filters.
+      const result = "numbered" in answer && answer.numbered && !context.swap && context.options?.length ?
+        {id:randomUUID(),toolOutput:{dishIds:context.options.map(d=>d.dish_id),
+          servings:context.servings ?? 1, constraints:context.constraints ?? {}}} : undefined;
       stage = "save_conversation";
       const now = Date.now();
       await db.conversation.update({
         where: { id }, data: { context, messages: { create: [
           { role: "USER", content: message, createdAt: new Date(now - 1) },
           ...mcp.trace.map(t => ({ role: "TOOL" as const, toolName: t.tool, content: t.summary, latencyMs: t.latency_ms })),
-          { role: "ASSISTANT", content: answer.reply, createdAt: new Date(now) },
+          { role: "ASSISTANT", content: answer.reply, createdAt: new Date(now), ...result },
         ] } },
       });
-      const body = { conversation_id: id, ...answer, awaiting_confirmation: context.pending?.kind ?? null,
+      const body = { conversation_id: id, result_id:result?.id, ...answer, awaiting_confirmation: context.pending?.kind ?? null,
         trace: mcp.trace, usage };
       if (stream) {
         emit("done", body);

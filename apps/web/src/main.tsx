@@ -28,6 +28,7 @@ import {
   initial,
   stream,
   type Answer,
+  type Selection,
   type Cart,
   type Order,
   type Profile,
@@ -147,7 +148,7 @@ function Workspace({ reset }: { reset: () => void }) {
       wait(false);
     }
   }
-  async function send(message: string) {
+  async function send(message: string, selection?:Selection) {
     message = message.trim();
     if (!message || busy || sending.current || voice.listening) return;
     if (/\bsk-[\w-]{20,}/.test(message)) {
@@ -178,7 +179,7 @@ function Workspace({ reset }: { reset: () => void }) {
     try {
       await stream(
         "/chat",
-        { message, conversation_id: turn.conversation_id, stream: true },
+        { message, selection, conversation_id: turn.conversation_id, stream: true },
         AbortSignal.any([controller.current.signal, AbortSignal.timeout(105_000)]),
         (event, data) => {
           switch (event) {
@@ -234,9 +235,9 @@ function Workspace({ reset }: { reset: () => void }) {
           <div className="spacer" />
           <button className={"history keyButton"+(personal?" connected":"")} disabled={busy || voice.listening}
             title={personal ? "Using your key · "+personal.model : "Use your own OpenAI API key"}
-            aria-label={personal ? "API key settings, using "+personal.model : "API key settings"}
+            aria-label={"Bring your own API key (BYOK)"+(personal ? ", using "+personal.model : "")}
             onClick={()=>show("key")}>
-            <KeyRound size={18}/><span>{personal?"My key":"API key"}</span>
+            <KeyRound size={18}/><span className="keyLong">Bring your own API key (BYOK)</span><span className="keyShort">BYOK</span>
           </button>
           <button
             aria-label="My orders"
@@ -298,6 +299,7 @@ function Workspace({ reset }: { reset: () => void }) {
                     send={send}
                     live={live}
                     track={track}
+                    blocked={busy || voice.listening}
                     active={t === last && !busy && !voice.listening && !t.error}
                     read={voice.canSpeak && !voice.listening ? voice.speak : undefined}
                     loading={t === last && streaming && !t.error}

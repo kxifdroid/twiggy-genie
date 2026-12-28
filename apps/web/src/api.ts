@@ -54,7 +54,9 @@ export type Past = {
   items: { dishName: string; quantity: number }[];
 };
 export type Trace = { tool: string; input?: Record<string, unknown>; summary?: string; status?: string; latency_ms?: number };
+export type Selection = { result_id:string; dish_id:string };
 export type Answer = {
+  result_id?: string;
   prompt?: string;
   swap?: boolean;
   hinglish?: boolean;

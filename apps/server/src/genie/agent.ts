@@ -34,6 +34,7 @@ export const memory = z.object({
 type Context = z.infer<typeof memory>;
 type Cart = z.infer<typeof s.cart>;
 type Turn = {
+  selection?: {result_id:string; dish_id:string};
   session?: Express.Locals["session"]; db: Database; userId: string; conversationId: string; message: string; context: Context;
   mcp: GenieMcp; options: ModelOptions; signal: AbortSignal; emit: Emit; usage: Usage;
 };
@@ -546,6 +547,21 @@ export async function respond(turn: Turn) {
   }
 
   try {
+    if (turn.selection) {
+      const {result_id,dish_id}=turn.selection;
+      const row=await db.message.findFirst({where:{id:result_id,conversationId,role:"ASSISTANT",conversation:{userId}},
+        select:{toolOutput:true}});
+      const saved=z.strictObject({dishIds:z.array(z.string()),servings:z.int().min(1).max(100),constraints:limits})
+        .safeParse(row?.toolOutput);
+      if (!saved.success || !saved.data.dishIds.includes(dish_id))
+        return reply("I couldn’t verify that recommendation. Please search again. Your cart hasn’t changed.");
+      const constraints=tighten(context.constraints ?? {},saved.data.constraints);
+      cart=await mcp.call("view_cart");
+      if(cart.items.some(i=>i.dish_id===dish_id))
+        return reply("That dish is already in your cart. How many servings would you like?");
+      return await changed(await mcp.call("add_to_cart",{dish_id,quantity:saved.data.servings,
+        constraints,expected_cart_version:cart.version}));
+    }
     const special = await controls();
     if (special) return special;
     if (yes.test(message) && (awaiting || !context.options?.length)) return await approve();

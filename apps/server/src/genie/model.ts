@@ -51,7 +51,7 @@ export async function decide(options: ModelOptions, prompt: string, signal: Abor
     model: openai.chat(options.personalModel ?? modelId), system, prompt, tools: available, maxOutputTokens: outputLimit,
     ...(repair && { toolChoice: "required" as const }),
     maxRetries: 0, abortSignal: signal,
-    providerOptions: { openai: { reasoningEffort: "none", parallelToolCalls: false, store: false } },
+    providerOptions: { openai: { reasoningEffort: options.personalModel === "gpt-5-mini" ? "minimal" : "none", parallelToolCalls: false, store: false } },
     onError: () => {}, // Handle the error event below without logging request data.
   });
   let text = "";

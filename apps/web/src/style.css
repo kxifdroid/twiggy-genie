@@ -827,3 +827,14 @@ select {
   nav .location { padding-left: 4px; }
   nav .keyButton.connected::after { display: none; }
 }
+.keyButton .keyShort { display: none; }
+@media (max-width: 1100px) {
+  .keyButton .keyLong { display: none; }
+  .keyButton .keyShort { display: inline; }
+}
+@media (max-width: 500px) {
+  .keyButton svg { display: none; }
+  .keyButton { font-size: 12px; }
+  nav .brand svg { display: none; }
+  nav .location { min-width: 0; overflow: hidden; white-space: nowrap; }
+}

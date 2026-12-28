@@ -7,7 +7,7 @@ export function KeyDialog({current,close,apply}:{current?:PersonalAI;close:()=>v
   const [model,select]=useState<ChatModel>(current?.model ?? chatModels[0]);
   const [visible,reveal]=useState(false);
   const [error,report]=useState("");
-  return <Dialog title="Your OpenAI API key" close={close}>
+  return <Dialog title="Bring your own API key (BYOK)" close={close}>
     <p>{current ? "Using your key for this tab. Leave the key blank to change just the model." :
       "Optional. Keep using Twiggy’s shared credits or connect your own OpenAI project."}</p>
     <form className="account keyForm" autoComplete="off" onSubmit={event=>{
@@ -30,7 +30,10 @@ export function KeyDialog({current,close,apply}:{current?:PersonalAI;close:()=>v
       <label>Chat model
         <select value={model} onChange={e=>select(e.target.value as ChatModel)}>
           <option value="gpt-5.4-nano">GPT-5.4 nano · Lower cost</option>
-          <option value="gpt-5.4-mini">GPT-5.4 mini · More capable</option>
+          <option value="gpt-5-mini">GPT-5 mini</option>
+          <option value="gpt-5.4-mini">GPT-5.4 mini</option>
+          <option value="gpt-5.2">GPT-5.2</option>
+          <option value="gpt-5.4">GPT-5.4</option>
         </select>
       </label>
       <aside>

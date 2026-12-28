@@ -115,5 +115,17 @@ test("authenticated speech fallback shares budgets and exact Delhi search works 
   }
   const cart=await fetch(base+"cart",{headers:{Authorization:"Bearer "+token}});
   assert.equal((await cart.json()).items.length,0);
+  const selection={result_id:dinner.result_id,dish_id:dinner.options[0].dish_id};
+  assert(selection.result_id);
+  const click=async(conversation_id:string,pick=selection)=>(await post("chat",{message:"Add this dish",
+    selection:pick,conversation_id})).json();
+  assert(!(await click(a.conversation_id)).preview);
+  assert(!(await click(dinner.conversation_id,{...selection,dish_id:"D9999"})).preview);
+  const picked=await click(dinner.conversation_id);
+  assert.equal(picked.preview.items[0].dish_id,selection.dish_id);
+  assert.equal(picked.preview.constraints.max_total,500);
+  assert.equal(picked.awaiting_confirmation,"checkout");
+  assert.equal((await click(dinner.conversation_id)).cart.items[0].quantity,1);
+  assert.equal(await db.order.count(),0);
   assert.equal(calls,1);
 }));
